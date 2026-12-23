@@ -1,0 +1,122 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ArbDemo</title>
+<style>body{background:#0e1116;color:#e6e8eb;font:15px sans-serif;margin:10px}.r{background:#181d25;border-radius:10px;padding:10px;margin:6px 0}b.p{float:right;color:#3ecf8e}b.m{float:right;color:#f26d6d}small{color:#8b93a1}input{width:22%;background:#181d25;color:#fff;border:1px solid #333;padding:6px}button{background:#2b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px;margin:3px}</style>
+<div><button onclick="tab=0;draw()">Спреды</button><button onclick="tab=1;draw()">Сделки</button></div>
+<div>Объём $<input id="size" value="100"> Тейк %<input id="tp" value="0.5"><br>Стоп %<input id="sl" value="1"> <small>0 = выкл.</small></div>
+<div id="msg"></div><div id="q"></div><div id="list">Загрузка…</div>
+<script>
+const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
+const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
+let S={bal:[1000,1000,1000,1000,1000],open:[],hist:[],id:1};
+try{S=JSON.parse(localStorage.arb)||S}catch(e){}
+const save=()=>{try{localStorage.arb=JSON.stringify(S)}catch(e){}};
+let rows=[],tab=0,sel=null,quote=null,busy=false;
+const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const get=async u=>{const r=await fetch(u,{signal:AbortSignal.timeout(8000),cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()};
+const list=(x,j)=>x==0||x==4?j:x==1?j.result.list:j.data;
+async function tickers(x){
+ const u=[BN+'ticker/bookTicker',BY+'tickers?category=linear',OK+'market/tickers?instType=SWAP',BG+'tickers?productType=USDT-FUTURES',GT+'tickers'][x];
+ const bk=['bidPrice','bid1Price','bidPx','bidPr','highest_bid'][x],ak=['askPrice','ask1Price','askPx','askPr','lowest_ask'][x],m=new Map;
+ for(const o of list(x,await get(u))){const n=o[x==4?'contract':x==2?'instId':'symbol'],b=+o[bk],a=+o[ak];
+  if(n.endsWith(SUF[x])&&b>0&&a>0)m.set(n.slice(0,-SUF[x].length),[b,a])}
+ return m;
+}
+const mults={};
+async function mult(x,c){
+ if(x!=2&&x!=4)return 1;
+ return mults[x+c]??=x==2?+(await get(OK+'public/instruments?instType=SWAP&instId='+c+SUF[2])).data[0].ctVal:+(await get(GT+'contracts/'+c+SUF[4])).quanto_multiplier;
+}
+async function fill(x,c,qty,buy){
+ let o=await get([BN+'depth?limit=50&symbol=',BY+'orderbook?category=linear&limit=50&symbol=',OK+'market/books?sz=50&instId=',BG+'merge-depth?productType=USDT-FUTURES&limit=50&symbol=',GT+'order_book?limit=50&contract='][x]+c+SUF[x]);
+ if(x==1)o=o.result;if(x==2)o=o.data[0];if(x==3)o=o.data;
+ const m=await mult(x,c);let left=qty,sum=0;
+ for(const l of o[x==1?(buy?'a':'b'):(buy?'asks':'bids')]){const p=+(x==4?l.p:l[0]),q=+(x==4?l.s:l[1]),t=Math.min(left,q*m);sum+=t*p;left-=t;if(left<=qty*1e-6)return sum/(qty-left)}
+ throw Error('мало ликвидности на '+N[x]);
+}
+async function funding(x,c){
+ const n=c+SUF[x];
+ if(x==4){const o=await get(GT+'contracts/'+n);return[+o.funding_rate,o.funding_next_apply*1000]}
+ let o=await get([BN+'premiumIndex?symbol=',BY+'tickers?category=linear&symbol=',OK+'public/funding-rate?instId=',BG+'current-fund-rate?productType=USDT-FUTURES&symbol='][x]+n);
+ if(x==1)o=o.result.list[0];if(x>1)o=o.data[0];
+ return[+o[x?'fundingRate':'lastFundingRate'],+o[['nextFundingTime','nextFundingTime','fundingTime','nextUpdate'][x]]];
+}
+async function candles(x,c,a,b){
+ const n=c+SUF[x];
+ const u=x==0?`${BN}klines?interval=1m&limit=200&symbol=${n}&startTime=${a}&endTime=${b}`:x==1?`${BY}kline?category=linear&interval=1&limit=200&symbol=${n}&start=${a}&end=${b}`:x==2?`${OK}market/history-candles?bar=1m&limit=100&instId=${n}&after=${b+1}&before=${a-1}`:x==3?`${BG}candles?productType=USDT-FUTURES&granularity=1m&limit=200&symbol=${n}&startTime=${a}&endTime=${b}`:`${GT}candlesticks?interval=1m&contract=${n}&from=${a/1000|0}&to=${b/1000|0}`;
+ return new Map(list(x,await get(u)).map(k=>x==4?[k.t*1000,+k.c]:[+k[0],+k[4]]).sort((p,q)=>p[0]-q[0]));
+}
+async function scan(){
+ const r=await Promise.allSettled(N.map((_,i)=>tickers(i))),t=r.map(v=>v.value||new Map),bad=N.filter((_,i)=>!r[i].value),out=[];
+ for(const c of new Set(t.flatMap(m=>[...m.keys()]))){let best=null;
+  t.forEach((A,l)=>t.forEach((B,s)=>{const a=A.get(c),b=B.get(c);if(l==s||!a||!b)return;const g=b[0]/a[1]-1;if(!best||g>best.g)best={c,l,s,g}}));
+  if(best&&best.g>0&&best.g<.1){best.n=best.g-2*(FEE[best.l]+FEE[best.s]);out.push(best)}}
+ rows=out.sort((a,b)=>b.n-a.n).slice(0,60);say(bad.length?'Нет связи: '+bad.join(', '):'');
+}
+async function order(open){
+ const{c,l,s}=sel,size=+$('size').value,tp=+$('tp').value,sl=+$('sl').value;
+ try{
+  if(!(size>0))throw Error('укажите объём');
+  const qty=size/(await tickers(l)).get(c)[1];
+  const[le,se,fl,fs]=await Promise.all([fill(l,c,qty,true),fill(s,c,qty,false),funding(l,c),funding(s,c)]);
+  if(!open){quote={c,l,s,g:se/le-1,fl:fl[0],fs:fs[0]};return draw()}
+  if(S.bal[l]<size*(1+FEE[l])||S.bal[s]<size*(1+FEE[s]))throw Error('не хватает демо-баланса');
+  S.bal[l]-=size*(1+FEE[l]);S.bal[s]-=size*(1+FEE[s]);
+  const now=Date.now();
+  S.open.push({id:S.id++,c,l,s,size,qty,le,se,tp,sl,opened:now,seen:now,pnl:0,lr:fl[0],lt:fl[1],sr:fs[0],st:fs[1],fl:0,fs:0});
+  save();say('Открыто: '+c);
+ }catch(e){say('Ошибка: '+e.message)}
+}
+const net=(p,a,b)=>p.qty*(a-p.le)+p.qty*(p.se-b)+p.fl+p.fs-p.size*(FEE[p.l]+FEE[p.s])-p.qty*(a*FEE[p.l]+b*FEE[p.s]);
+async function fund(p,now,a,b){
+ for(const k of['l','s']){const t=p[k+'t'];if(!(t>0)||now<t)continue;
+  p['f'+k]+=p.qty*(k=='l'?-a:b)*p[k+'r'];
+  let n=[p[k+'r'],t+288e5];try{const v=await funding(p[k],p.c);if(v[1]>t)n=v}catch(e){}
+  [p[k+'r'],p[k+'t']]=n}
+}
+function close(p,a,b,why,time){
+ const i=S.open.indexOf(p);if(i<0)return;
+ S.open.splice(i,1);p.pnl=net(p,a,b);
+ S.bal[p.l]+=p.size+p.qty*(a-p.le)+p.fl-p.qty*a*FEE[p.l];
+ S.bal[p.s]+=p.size+p.qty*(p.se-b)+p.fs-p.qty*b*FEE[p.s];
+ S.hist.push({...p,why,closed:time});S.hist=S.hist.slice(-100);save();
+}
+function check(p,a,b,time,how){
+ p.pnl=net(p,a,b);const v=p.pnl/p.size*100;
+ const why=p.tp>0&&v>=p.tp?'тейк':p.sl>0&&v<=-p.sl?'стоп':'';
+ if(why)close(p,a,b,why+how,time);return why;
+}
+async function monitor(p){
+ let from=Math.max(p.seen,Date.now()-864e5);
+ while(Date.now()-from>9e4){
+  const to=Math.min(Date.now(),from+54e5),[A,B]=await Promise.all([candles(p.l,p.c,from-6e4,to),candles(p.s,p.c,from-6e4,to)]);
+  for(const[k,a]of A){const b=B.get(k),t=k+6e4;if(!b||t>Date.now()||k<p.opened)continue;await fund(p,t,a,b);if(check(p,a,b,t,' (по свечам)'))return}
+  p.seen=from=to;save();
+ }
+ const[a,b]=await Promise.all([fill(p.l,p.c,p.qty,false),fill(p.s,p.c,p.qty,true)]);
+ await fund(p,Date.now(),a,b);
+ if(!check(p,a,b,Date.now(),'')){p.seen=Date.now();save()}
+}
+async function manual(id){
+ const p=S.open.find(v=>v.id==id);if(!p)return;
+ try{const[a,b]=await Promise.all([fill(p.l,p.c,p.qty,false),fill(p.s,p.c,p.qty,true)]);close(p,a,b,'вручную',Date.now());draw()}catch(e){say(e.message)}
+}
+function pick(i){const{c,l,s}=rows[i];sel={c,l,s};quote=null;draw();scrollTo(0,0);order(false)}
+const pc=(v,d=2)=>(v*100).toFixed(d)+'%';
+function draw(){
+ let h='';
+ if(sel&&!tab){h=`<div class="r"><b>${esc(sel.c)}</b> лонг ${N[sel.l]} / шорт ${N[sel.s]}<br>`;
+  if(quote&&quote.c==sel.c&&quote.l==sel.l&&quote.s==sel.s)h+=`по стакану ${pc(quote.g)}, после комиссий ${pc(quote.g-2*(FEE[sel.l]+FEE[sel.s]))}<br><small>фандинг лонг ${pc(quote.fl,4)}, шорт ${pc(quote.fs,4)}</small><br>`;
+  h+='<button onclick="order(true)">Открыть демо</button><button onclick="order(false)">Обновить</button><button onclick="sel=null;draw()">×</button></div>'}
+ if($('q').dataset.h!=h){$('q').innerHTML=h;$('q').dataset.h=h}
+ $('list').innerHTML=!tab?rows.map((r,i)=>`<div class="r" onclick="pick(${i})"><b class="${r.n>0?'p':'m'}">${pc(r.g)}</b>${esc(r.c)}<br><small>${N[r.l]} → ${N[r.s]} · чистыми ${pc(r.n)}</small></div>`).join('')||'Загрузка…':
+ '<small>Балансы: '+S.bal.map((b,i)=>N[i]+' '+b.toFixed(0)).join(' · ')+'</small>'+S.open.concat(S.hist.slice(-50).reverse()).map(p=>`<div class="r"><b class="${p.pnl>0?'p':'m'}">${(+p.pnl).toFixed(2)}$</b>${esc(p.c)} ${+p.size}$<br><small>${N[p.l]} → ${N[p.s]} · фандинг ${(p.fl+p.fs).toFixed(3)}$ ${p.why?esc(p.why)+' '+new Date(p.closed).toLocaleString():''}</small>${p.why?'':`<br><button onclick="manual(${+p.id})">Закрыть</button>`}</div>`).join('');
+}
+async function loop(){
+ if(!busy){busy=true;
+  for(const p of[...S.open])try{await monitor(p)}catch(e){say('Сделка '+p.c+': '+e.message)}
+  try{await scan()}catch(e){say(e.message)}
+  draw();busy=false}
+ setTimeout(loop,4000);
+}
+draw();loop();
+</script></html>
