@@ -2,7 +2,7 @@
 <style>body{background:#0e1116;color:#e6e8eb;font:15px sans-serif;margin:10px}.r{background:#181d25;border-radius:10px;padding:10px;margin:6px 0}b.p{float:right;color:#3ecf8e}b.m{float:right;color:#f26d6d}small{color:#8b93a1}input{width:22%;background:#181d25;color:#fff;border:1px solid #333;padding:6px}button{background:#2b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px;margin:3px}</style>
 <div><button onclick="tab=0;draw()">Спреды</button><button onclick="tab=1;draw()">Сделки</button><button onclick="tab=2;draw()">Боты</button></div>
 <div>Объём $<input id="size" value="100"> Тейк %<input id="tp" value="0.5"><br>Стоп %<input id="sl" value="1"> <small>0 = выкл.</small></div>
-<div>Бот: вход % <input id="in" value="0.8"> выход % <input id="out" value="0.2"><br>макс. ордеров <input id="max" value="3"> <input id="find" placeholder="Монета" oninput="draw()"></div>
+<div>Бот: вход % <input id="in" value="0.8"> выход % <input id="out" value="0.2"><br>макс. ордеров <input id="max" value="3"> <label><input type="checkbox" id="auto" checked style="width:auto"> авто</label> <select id="prof"><option value="0.75">чаще</option><option value="0.85" selected>средне</option><option value="0.95">реже</option></select> <input id="find" placeholder="Монета" oninput="draw()"></div>
 <div id="msg"></div><div id="q"></div><div id="list">Загрузка…</div>
 <script>
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
@@ -116,21 +116,38 @@ function draw(){
 const hist={};
 function addCard(){
  const size=+$('size').value,i=+$('in').value,o=+$('out').value,max=Math.floor(+$('max').value);
- if(!(size>0&&max>0&&i>o))return say('Проверьте объём и ордера; вход должен быть больше выхода');
- S.cards.push({...sel,id:S.id++,size,max,in:i,out:o,sl:+$('sl').value,on:true});save();tab=2;draw();
+ const auto=$('auto').checked;
+ if(!(size>0&&max>0&&(auto||i>o)))return say('Проверьте объём и ордера; вход должен быть больше выхода');
+ S.cards.push({...sel,id:S.id++,size,max,in:i,out:o,sl:+$('sl').value,on:true,auto,q:+$('prof').value});save();tab=2;draw();
 }
+const fees=k=>200*(FEE[k.l]+FEE[k.s]),MARGIN=.1;
+// пороги по минутным спредам за 4,5 часа; cost — ширина стаканов сейчас
+async function analyze(k,cost){
+ const d=[],end=Date.now();
+ for(let n=3;n>0;n--){const a=end-n*54e5,[A,B]=await Promise.all([candles(k.l,k.c,a,a+54e5),candles(k.s,k.c,a,a+54e5)]);
+  for(const[t,x]of A){const y=B.get(t);if(y)d.push((y/x-1)*100)}}
+ if(d.length<60){k.note='мало истории, бот ждёт';return}
+ const v=[...d].sort((a,b)=>a-b),q=x=>v[Math.floor(x*(v.length-1))];
+ const out=q(.5)+cost/2,inn=Math.max(q(k.q)-cost/2,out+fees(k)+MARGIN);
+ let n=0,inside=false;
+ for(const s of d){if(!inside&&s-cost/2>=inn)inside=true;else if(inside&&s+cost/2<=out){inside=false;n++}}
+ k.in=+inn.toFixed(3);k.out=+out.toFixed(3);k.at=Date.now();
+ k.note=`за ${(d.length/60).toFixed(1)} ч таких циклов: ${n}${n?'':' — пока невыгодно'}`;save();
+}
+function auto(id){const k=card(id);k.auto=!k.auto;k.at=0;k.note='';save();draw()}
 async function bot(k){
  const qty=k.size/(await tickers(k.l)).get(k.c)[1];
  const[le,se,a,b]=await Promise.all([fill(k.l,k.c,qty,true),fill(k.s,k.c,qty,false),fill(k.l,k.c,qty,false),fill(k.s,k.c,qty,true)]);
  const i=(se/le-1)*100,o=(b/a-1)*100;
  (hist[k.id]??=[]).push([i,o]);if(hist[k.id].length>150)hist[k.id].shift();
- if(!k.on||i<k.in||S.open.filter(p=>p.bot==k.id).length>=k.max)return;
+ if(k.auto&&!(Date.now()-k.at<3e5))await analyze(k,Math.max(0,o-i));
+ if(!k.on||(k.auto&&!(Date.now()-k.at<6e5))||i<k.in||S.open.filter(p=>p.bot==k.id).length>=k.max)return;
  const[fl,fs]=await Promise.all([funding(k.l,k.c),funding(k.s,k.c)]);
  const cost=[k.size*(1+FEE[k.l]),k.size*(1+FEE[k.s])];
  if(!S.cards.includes(k)||!k.on||S.bal[k.l]<cost[0]||S.bal[k.s]<cost[1])return;
  S.bal[k.l]-=cost[0];S.bal[k.s]-=cost[1];
  const now=Date.now();
- S.open.push({id:S.id++,bot:k.id,c:k.c,l:k.l,s:k.s,size:k.size,qty,le,se,tp:0,sl:k.sl,out:k.out,opened:now,seen:now,pnl:0,lr:fl[0],lt:fl[1],sr:fs[0],st:fs[1],fl:0,fs:0});save();
+ S.open.push({id:S.id++,bot:k.id,c:k.c,l:k.l,s:k.s,size:k.size,qty,le,se,tp:0,sl:k.sl,out:k.auto?Math.min(k.out,(se/le-1)*100-fees(k)-MARGIN):k.out,opened:now,seen:now,pnl:0,lr:fl[0],lt:fl[1],sr:fs[0],st:fs[1],fl:0,fs:0});save();
 }
 function chart(k){
  const d=hist[k.id]||[];if(d.length<2)return'<small>график копится…</small>';
@@ -141,7 +158,7 @@ function chart(k){
 }
 function cards(){
  return S.cards.map(k=>{const d=(hist[k.id]||[]).at(-1),op=S.open.filter(p=>p.bot==k.id),sum=S.hist.filter(p=>p.bot==k.id).reduce((a,p)=>a+p.pnl,0);
- return`<div class="r"><b>${esc(k.c)}</b> ${N[k.l]} → ${N[k.s]} ${k.on?'▶':'⏸'}<br>вход ${d?d[0].toFixed(2):'…'}% (порог ${+k.in}) · выход ${d?d[1].toFixed(2):'…'}% (порог ${+k.out})<br><small>ордеров ${op.length}/${+k.max} по ${+k.size}$ · открытые ${op.reduce((a,p)=>a+p.pnl,0).toFixed(2)}$ · закрытые ${sum.toFixed(2)}$</small>${chart(k)}<button onclick="toggle(${+k.id})">${k.on?'Пауза':'Пуск'}</button><button onclick="exit(${+k.id})">Выход всё</button><button onclick="drop(${+k.id})">Удалить</button></div>`}).join('')||'<small>Выберите монету в «Спредах» и нажмите «Создать бота».</small>';
+ return`<div class="r"><b>${esc(k.c)}</b> ${N[k.l]} → ${N[k.s]} ${k.on?'▶':'⏸'}<br>вход ${d?d[0].toFixed(2):'…'}% (порог ${+k.in}) · выход ${d?d[1].toFixed(2):'…'}% (порог ${+k.out})<br><small>${k.auto?'Авто: '+esc(k.note||'анализирую…'):'Ручные пороги'}</small><br><small>ордеров ${op.length}/${+k.max} по ${+k.size}$ · открытые ${op.reduce((a,p)=>a+p.pnl,0).toFixed(2)}$ · закрытые ${sum.toFixed(2)}$</small>${chart(k)}<button onclick="toggle(${+k.id})">${k.on?'Пауза':'Пуск'}</button><button onclick="exit(${+k.id})">Выход всё</button><button onclick="auto(${+k.id})">${k.auto?'Авто ✓':'Авто'}</button><button onclick="drop(${+k.id})">Удалить</button></div>`}).join('')||'<small>Выберите монету в «Спредах» и нажмите «Создать бота».</small>';
 }
 const card=id=>S.cards.find(k=>k.id==id);
 function toggle(id){const k=card(id);k.on=!k.on;save();draw()}
