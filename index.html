@@ -1,13 +1,14 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ArbDemo</title>
 <style>body{background:#0e1116;color:#e6e8eb;font:15px sans-serif;margin:10px}.r{background:#181d25;border-radius:10px;padding:10px;margin:6px 0}b.p{float:right;color:#3ecf8e}b.m{float:right;color:#f26d6d}small{color:#8b93a1}input{width:22%;background:#181d25;color:#fff;border:1px solid #333;padding:6px}button{background:#2b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px;margin:3px}</style>
-<div><button onclick="tab=0;draw()">Спреды</button><button onclick="tab=1;draw()">Сделки</button></div>
+<div><button onclick="tab=0;draw()">Спреды</button><button onclick="tab=1;draw()">Сделки</button><button onclick="tab=2;draw()">Боты</button></div>
 <div>Объём $<input id="size" value="100"> Тейк %<input id="tp" value="0.5"><br>Стоп %<input id="sl" value="1"> <small>0 = выкл.</small></div>
+<div>Бот: вход % <input id="in" value="0.8"> выход % <input id="out" value="0.2"><br>макс. ордеров <input id="max" value="3"> <input id="find" placeholder="Монета" oninput="draw()"></div>
 <div id="msg"></div><div id="q"></div><div id="list">Загрузка…</div>
 <script>
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
-let S={bal:[1000,1000,1000,1000,1000],open:[],hist:[],id:1};
-try{S=JSON.parse(localStorage.arb)||S}catch(e){}
+let S={bal:[1000,1000,1000,1000,1000],open:[],hist:[],id:1,cards:[]};
+try{S=JSON.parse(localStorage.arb)||S;S.cards??=[]}catch(e){}
 const save=()=>{try{localStorage.arb=JSON.stringify(S)}catch(e){}};
 let rows=[],tab=0,sel=null,quote=null,busy=false;
 const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
@@ -81,6 +82,7 @@ function close(p,a,b,why,time){
  S.hist.push({...p,why,closed:time});S.hist=S.hist.slice(-100);save();
 }
 function check(p,a,b,time,how){
+ if(p.out!=null&&(b/a-1)*100<=p.out){close(p,a,b,'выход по спреду'+how,time);return true}
  p.pnl=net(p,a,b);const v=p.pnl/p.size*100;
  const why=p.tp>0&&v>=p.tp?'тейк':p.sl>0&&v<=-p.sl?'стоп':'';
  if(why)close(p,a,b,why+how,time);return why;
@@ -104,16 +106,55 @@ function pick(i){const{c,l,s}=rows[i];sel={c,l,s};quote=null;draw();scrollTo(0,0
 const pc=(v,d=2)=>(v*100).toFixed(d)+'%';
 function draw(){
  let h='';
- if(sel&&!tab){h=`<div class="r"><b>${esc(sel.c)}</b> лонг ${N[sel.l]} / шорт ${N[sel.s]}<br>`;
+ if(sel&&tab==0){h=`<div class="r"><b>${esc(sel.c)}</b> лонг ${N[sel.l]} / шорт ${N[sel.s]}<br>`;
   if(quote&&quote.c==sel.c&&quote.l==sel.l&&quote.s==sel.s)h+=`по стакану ${pc(quote.g)}, после комиссий ${pc(quote.g-2*(FEE[sel.l]+FEE[sel.s]))}<br><small>фандинг лонг ${pc(quote.fl,4)}, шорт ${pc(quote.fs,4)}</small><br>`;
-  h+='<button onclick="order(true)">Открыть демо</button><button onclick="order(false)">Обновить</button><button onclick="sel=null;draw()">×</button></div>'}
+  h+='<button onclick="order(true)">Открыть демо</button><button onclick="addCard()">Создать бота</button><button onclick="order(false)">Обновить</button><button onclick="sel=null;draw()">×</button></div>'}
  if($('q').dataset.h!=h){$('q').innerHTML=h;$('q').dataset.h=h}
- $('list').innerHTML=!tab?rows.map((r,i)=>`<div class="r" onclick="pick(${i})"><b class="${r.n>0?'p':'m'}">${pc(r.g)}</b>${esc(r.c)}<br><small>${N[r.l]} → ${N[r.s]} · чистыми ${pc(r.n)}</small></div>`).join('')||'Загрузка…':
- '<small>Балансы: '+S.bal.map((b,i)=>N[i]+' '+b.toFixed(0)).join(' · ')+'</small>'+S.open.concat(S.hist.slice(-50).reverse()).map(p=>`<div class="r"><b class="${p.pnl>0?'p':'m'}">${(+p.pnl).toFixed(2)}$</b>${esc(p.c)} ${+p.size}$<br><small>${N[p.l]} → ${N[p.s]} · фандинг ${(p.fl+p.fs).toFixed(3)}$ ${p.why?esc(p.why)+' '+new Date(p.closed).toLocaleString():''}</small>${p.why?'':`<br><button onclick="manual(${+p.id})">Закрыть</button>`}</div>`).join('');
+ $('list').innerHTML=tab==2?cards():tab==0?rows.map((r,i)=>[r,i]).filter(([r])=>r.c.includes($('find').value.trim().toUpperCase())).map(([r,i])=>`<div class="r" onclick="pick(${i})"><b class="${r.n>0?'p':'m'}">${pc(r.g)}</b>${esc(r.c)}<br><small>${N[r.l]} → ${N[r.s]} · чистыми ${pc(r.n)}</small></div>`).join('')||'Загрузка…':
+ stats()+'<small>Балансы: '+S.bal.map((b,i)=>N[i]+' '+b.toFixed(0)).join(' · ')+'</small>'+S.open.concat(S.hist.slice(-50).reverse()).map(p=>`<div class="r"><b class="${p.pnl>0?'p':'m'}">${(+p.pnl).toFixed(2)}$</b>${esc(p.c)} ${+p.size}$<br><small>${N[p.l]} → ${N[p.s]} · фандинг ${(p.fl+p.fs).toFixed(3)}$ ${p.why?esc(p.why)+' '+new Date(p.closed).toLocaleString():''}</small>${p.why?'':`<br><button onclick="manual(${+p.id})">Закрыть</button>`}</div>`).join('');
+}
+const hist={};
+function addCard(){
+ const size=+$('size').value,i=+$('in').value,o=+$('out').value,max=Math.floor(+$('max').value);
+ if(!(size>0&&max>0&&i>o))return say('Проверьте объём и ордера; вход должен быть больше выхода');
+ S.cards.push({...sel,id:S.id++,size,max,in:i,out:o,sl:+$('sl').value,on:true});save();tab=2;draw();
+}
+async function bot(k){
+ const qty=k.size/(await tickers(k.l)).get(k.c)[1];
+ const[le,se,a,b]=await Promise.all([fill(k.l,k.c,qty,true),fill(k.s,k.c,qty,false),fill(k.l,k.c,qty,false),fill(k.s,k.c,qty,true)]);
+ const i=(se/le-1)*100,o=(b/a-1)*100;
+ (hist[k.id]??=[]).push([i,o]);if(hist[k.id].length>150)hist[k.id].shift();
+ if(!k.on||i<k.in||S.open.filter(p=>p.bot==k.id).length>=k.max)return;
+ const[fl,fs]=await Promise.all([funding(k.l,k.c),funding(k.s,k.c)]);
+ const cost=[k.size*(1+FEE[k.l]),k.size*(1+FEE[k.s])];
+ if(!S.cards.includes(k)||!k.on||S.bal[k.l]<cost[0]||S.bal[k.s]<cost[1])return;
+ S.bal[k.l]-=cost[0];S.bal[k.s]-=cost[1];
+ const now=Date.now();
+ S.open.push({id:S.id++,bot:k.id,c:k.c,l:k.l,s:k.s,size:k.size,qty,le,se,tp:0,sl:k.sl,out:k.out,opened:now,seen:now,pnl:0,lr:fl[0],lt:fl[1],sr:fs[0],st:fs[1],fl:0,fs:0});save();
+}
+function chart(k){
+ const d=hist[k.id]||[];if(d.length<2)return'<small>график копится…</small>';
+ const v=d.flat().concat(k.in,k.out),lo=Math.min(...v),hi=Math.max(...v),y=x=>75-(x-lo)/(hi-lo||1)*70;
+ const line=(j,c)=>`<polyline fill="none" stroke="${c}" points="${d.map((p,n)=>n*300/(d.length-1)+','+y(p[j])).join(' ')}"/>`;
+ const lvl=(x,c)=>`<line x1="0" x2="300" y1="${y(x)}" y2="${y(x)}" stroke="${c}" stroke-dasharray="4"/>`;
+ return`<svg viewBox="0 0 300 80" width="100%">${line(0,'#3ecf8e')+line(1,'#f26d6d')+lvl(k.in,'#3ecf8e')+lvl(k.out,'#f26d6d')}</svg>`;
+}
+function cards(){
+ return S.cards.map(k=>{const d=(hist[k.id]||[]).at(-1),op=S.open.filter(p=>p.bot==k.id),sum=S.hist.filter(p=>p.bot==k.id).reduce((a,p)=>a+p.pnl,0);
+ return`<div class="r"><b>${esc(k.c)}</b> ${N[k.l]} → ${N[k.s]} ${k.on?'▶':'⏸'}<br>вход ${d?d[0].toFixed(2):'…'}% (порог ${+k.in}) · выход ${d?d[1].toFixed(2):'…'}% (порог ${+k.out})<br><small>ордеров ${op.length}/${+k.max} по ${+k.size}$ · открытые ${op.reduce((a,p)=>a+p.pnl,0).toFixed(2)}$ · закрытые ${sum.toFixed(2)}$</small>${chart(k)}<button onclick="toggle(${+k.id})">${k.on?'Пауза':'Пуск'}</button><button onclick="exit(${+k.id})">Выход всё</button><button onclick="drop(${+k.id})">Удалить</button></div>`}).join('')||'<small>Выберите монету в «Спредах» и нажмите «Создать бота».</small>';
+}
+const card=id=>S.cards.find(k=>k.id==id);
+function toggle(id){const k=card(id);k.on=!k.on;save();draw()}
+async function exit(id){card(id).on=false;save();for(const p of S.open.filter(p=>p.bot==id))await manual(p.id);draw()}
+function drop(id){if(S.open.some(p=>p.bot==id))return say('Сначала «Выход всё»');S.cards=S.cards.filter(k=>k.id!=id);save();draw()}
+function stats(){
+ const a=S.hist,sum=v=>v.reduce((x,p)=>x+p.pnl,0),day=a.filter(p=>p.closed>new Date().setHours(0,0,0,0));
+ return`<div class="r">Итого ${sum(a).toFixed(2)}$ · сегодня ${sum(day).toFixed(2)}$<br><small>сделок ${a.length} · прибыльных ${a.length?(a.filter(p=>p.pnl>0).length/a.length*100).toFixed(0):0}%</small></div>`;
 }
 async function loop(){
  if(!busy){busy=true;
   for(const p of[...S.open])try{await monitor(p)}catch(e){say('Сделка '+p.c+': '+e.message)}
+  for(const k of[...S.cards])try{await bot(k)}catch(e){say('Бот '+k.c+': '+e.message)}
   try{await scan()}catch(e){say(e.message)}
   draw();busy=false}
  setTimeout(loop,4000);
