@@ -1,9 +1,34 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ArbDemo</title>
-<style>body{background:#0e1116;color:#e6e8eb;font:15px sans-serif;margin:10px}.r{background:#181d25;border-radius:10px;padding:10px;margin:6px 0}b.p{float:right;color:#3ecf8e}b.m{float:right;color:#f26d6d}small{color:#8b93a1}input{width:22%;background:#181d25;color:#fff;border:1px solid #333;padding:6px}button{background:#2b6cff;color:#fff;border:0;border-radius:8px;padding:8px 12px;margin:3px}</style>
-<div><button onclick="tab=0;draw()">Спреды</button><button onclick="tab=1;draw()">Сделки</button><button onclick="tab=2;draw()">Боты</button></div>
-<div>Объём $<input id="size" value="100"> Тейк %<input id="tp" value="0.5"><br>Стоп %<input id="sl" value="1"> <small>0 = выкл.</small></div>
-<div>Бот: вход % <input id="in" value="0.8"> выход % <input id="out" value="0.2"><br>макс. ордеров <input id="max" value="3"> <label><input type="checkbox" id="auto" checked style="width:auto"> авто</label> <select id="prof"><option value="0.75">чаще</option><option value="0.85" selected>средне</option><option value="0.95">реже</option></select> <input id="find" placeholder="Монета" oninput="draw()"></div>
-<div id="msg"></div><div id="q"></div><div id="list">Загрузка…</div>
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ArbDemo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#141d2b;--card:#1e2a3d;--line:#31415c;--text:#eef3fb;--mut:#94a6c2;--long:#4cc9f0;--short:#ffb454;--pos:#63e2a6;--neg:#ff7f87;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding-bottom:90px}
+main{max-width:560px;margin:auto;padding:0 12px}h2{margin:0;font-size:20px}small,.meta,.empty{color:var(--mut);font-size:12px}.pos{color:var(--pos)}.neg{color:var(--neg)}
+#top{display:flex;justify-content:space-between;padding:14px 16px}#top div,.tiles div,.nums div,.leg{display:flex;flex-direction:column;gap:2px}#top b{font-size:22px}
+.card,details,.tiles div{background:var(--card);border-radius:16px;padding:14px;margin:10px 0}.tiles div{margin:0;border-radius:10px}
+.card header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.big{font-size:20px}
+.legs,.nums,.tiles,.form{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.leg{background:var(--bg);border-top:3px solid var(--long);border-radius:8px;padding:8px 10px}.leg.short{border-color:var(--short);align-items:flex-end}
+.nums{text-align:center;margin-top:12px}.nums strong{font-size:30px}.long strong,span.long{color:var(--long)}.short strong,span.short{color:var(--short)}
+.chips{display:flex;gap:6px;align-items:center}.chips span{background:var(--bg);border-radius:6px;padding:3px 8px;font-size:13px}.chips small{margin-left:auto}
+.tag{border:1px solid var(--line);border-radius:20px;padding:3px 10px;font-size:12px;color:var(--mut)}.tag.run{color:var(--pos);border-color:var(--pos)}
+.btns,.seg{display:flex;gap:6px;margin-top:10px}
+button{flex:1;min-height:44px;border:0;border-radius:10px;padding:6px;background:var(--long);color:#082033;font-family:inherit;font-size:14px;font-weight:600}
+.danger{background:var(--neg);color:#3a0a10}.ghost,.seg button{background:transparent;color:var(--text);border:1px solid var(--line)}header .ghost{flex:none;padding:0 12px}.seg .on{background:var(--line)}
+input,select{width:100%;margin-top:3px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}input[type=checkbox]{display:block;width:26px;height:26px}meter{width:100%}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--card);padding:8px 8px calc(8px + env(safe-area-inset-bottom))}nav button{background:transparent;color:var(--mut)}nav .on{background:var(--line);color:var(--text)}
+</style>
+<header id="top"></header>
+<main>
+<details><summary>Параметры сделки и бота</summary><div class="form">
+<label>Объём, $<input id="size" value="100" inputmode="decimal"></label><label>Макс. ордеров<input id="max" value="3" inputmode="numeric"></label>
+<label>Тейк, %<input id="tp" value="0.5" inputmode="decimal"></label><label>Стоп, %<input id="sl" value="1" inputmode="decimal"></label>
+<label>Вход бота, %<input id="in" value="0.8" inputmode="decimal"></label><label>Выход бота, %<input id="out" value="0.2" inputmode="decimal"></label>
+<label>Авто-пороги<input type="checkbox" id="auto" checked></label><label>Частота входов<select id="prof"><option value="0.75">чаще</option><option value="0.85" selected>средне</option><option value="0.95">реже</option></select></label>
+</div><small>Тейк или стоп 0 — выключен.</small></details>
+<input id="find" placeholder="Найти монету" oninput="draw()"><div id="msg"></div><div id="q"></div><div id="list">Загрузка…</div>
+</main>
+<nav><button data-t="0" onclick="tab=0;draw()">Спреды</button><button data-t="2" onclick="tab=2;draw()">Боты</button><button data-t="1" onclick="tab=1;draw()">Сделки</button></nav>
 <script>
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
@@ -76,14 +101,14 @@ async function fund(p,now,a,b){
 }
 function close(p,a,b,why,time){
  const i=S.open.indexOf(p);if(i<0)return;
- S.open.splice(i,1);p.pnl=net(p,a,b);
+ S.open.splice(i,1);p.pnl=net(p,a,b);p.xl=a;p.xs=b;
  S.bal[p.l]+=p.size+p.qty*(a-p.le)+p.fl-p.qty*a*FEE[p.l];
  S.bal[p.s]+=p.size+p.qty*(p.se-b)+p.fs-p.qty*b*FEE[p.s];
  S.hist.push({...p,why,closed:time});S.hist=S.hist.slice(-100);save();
 }
 function check(p,a,b,time,how){
  if(p.out!=null&&(b/a-1)*100<=p.out){close(p,a,b,'выход по спреду'+how,time);return true}
- p.pnl=net(p,a,b);const v=p.pnl/p.size*100;
+ p.pnl=net(p,a,b);p.xl=a;p.xs=b;const v=p.pnl/p.size*100;
  const why=p.tp>0&&v>=p.tp?'тейк':p.sl>0&&v<=-p.sl?'стоп':'';
  if(why)close(p,a,b,why+how,time);return why;
 }
@@ -104,14 +129,26 @@ async function manual(id){
 }
 function pick(i){const{c,l,s}=rows[i];sel={c,l,s};quote=null;draw();scrollTo(0,0);order(false)}
 const pc=(v,d=2)=>(v*100).toFixed(d)+'%';
+const usd=v=>`<b class="${v<0?'neg':'pos'}">${v>0?'+':''}${(+v).toFixed(2)}$</b>`;
+const px=v=>(+v).toPrecision(5);
+const legs=(l,s,a='',b='')=>`<div class="legs"><div class="leg long"><small>Лонг</small><b>${N[l]}</b>${a}</div><div class="leg short"><small>Шорт</small><b>${N[s]}</b>${b}</div></div>`;
+let done=false;
+document.addEventListener('input',e=>{if(e.target.value.includes(','))e.target.value=e.target.value.replace(',','.')});
+function deals(){
+ const list=done?S.hist.slice(-50).reverse():S.open;
+ return stats()+`<div class="seg"><button class="${done?'':'on'}" onclick="done=false;draw()">Открытые ${S.open.length}</button><button class="${done?'on':''}" onclick="done=true;draw()">Закрытые ${S.hist.length}</button></div>`+(list.map(p=>{
+  const leg=(a,b,v)=>b?`<small>${px(a)} → ${px(b)}</small>${usd(v)}`:'';
+  return`<article class="card"><header><h2>${esc(p.c)}</h2><span class="big">${usd(p.pnl)}</span></header>${legs(p.l,p.s,leg(p.le,p.xl,p.qty*(p.xl-p.le)),leg(p.se,p.xs,p.qty*(p.se-p.xs)))}<p class="meta">${+p.size}$ на ногу, фандинг ${(p.fl+p.fs).toFixed(3)}$. Итог с комиссиями.${p.why?`<br>${esc(p.why)}, ${new Date(p.closed).toLocaleString()}`:''}</p>${p.why?'':`<div class="btns"><button class="danger" onclick="manual(${+p.id})">Закрыть сделку</button></div>`}</article>`}).join('')||'<p class="empty">Здесь пока пусто.</p>');
+}
 function draw(){
+ $('top').innerHTML=`<div><small>Свободно на демо</small><b>${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small>${usd(S.open.reduce((a,p)=>a+p.pnl,0))}</div>`;
+ document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t==tab?'on':'');
+ $('find').hidden=tab!=0;
  let h='';
- if(sel&&tab==0){h=`<div class="r"><b>${esc(sel.c)}</b> лонг ${N[sel.l]} / шорт ${N[sel.s]}<br>`;
-  if(quote&&quote.c==sel.c&&quote.l==sel.l&&quote.s==sel.s)h+=`по стакану ${pc(quote.g)}, после комиссий ${pc(quote.g-2*(FEE[sel.l]+FEE[sel.s]))}<br><small>фандинг лонг ${pc(quote.fl,4)}, шорт ${pc(quote.fs,4)}</small><br>`;
-  h+='<button onclick="order(true)">Открыть демо</button><button onclick="addCard()">Создать бота</button><button onclick="order(false)">Обновить</button><button onclick="sel=null;draw()">×</button></div>'}
+ if(sel&&tab==0){const q=quote&&quote.c==sel.c&&quote.l==sel.l&&quote.s==sel.s?quote:null;
+  h=`<article class="card"><header><h2>${esc(sel.c)}</h2><button class="ghost" onclick="sel=null;draw()">✕</button></header>${legs(sel.l,sel.s,q?`<small>фандинг ${pc(q.fl,4)}</small>`:'',q?`<small>фандинг ${pc(q.fs,4)}</small>`:'')}<p>${q?`По стакану <b>${pc(q.g)}</b>, после комиссий <b>${pc(q.g-2*(FEE[sel.l]+FEE[sel.s]))}</b>`:'Считаю по стакану…'}</p><div class="btns"><button onclick="order(true)">Открыть демо</button><button onclick="addCard()">Создать бота</button><button class="ghost" onclick="order(false)">Обновить</button></div></article>`}
  if($('q').dataset.h!=h){$('q').innerHTML=h;$('q').dataset.h=h}
- $('list').innerHTML=tab==2?cards():tab==0?rows.map((r,i)=>[r,i]).filter(([r])=>r.c.includes($('find').value.trim().toUpperCase())).map(([r,i])=>`<div class="r" onclick="pick(${i})"><b class="${r.n>0?'p':'m'}">${pc(r.g)}</b>${esc(r.c)}<br><small>${N[r.l]} → ${N[r.s]} · чистыми ${pc(r.n)}</small></div>`).join('')||'Загрузка…':
- stats()+'<small>Балансы: '+S.bal.map((b,i)=>N[i]+' '+b.toFixed(0)).join(' · ')+'</small>'+S.open.concat(S.hist.slice(-50).reverse()).map(p=>`<div class="r"><b class="${p.pnl>0?'p':'m'}">${(+p.pnl).toFixed(2)}$</b>${esc(p.c)} ${+p.size}$<br><small>${N[p.l]} → ${N[p.s]} · фандинг ${(p.fl+p.fs).toFixed(3)}$ ${p.why?esc(p.why)+' '+new Date(p.closed).toLocaleString():''}</small>${p.why?'':`<br><button onclick="manual(${+p.id})">Закрыть</button>`}</div>`).join('');
+ $('list').innerHTML=tab==2?cards():tab==1?deals():rows.map((r,i)=>[r,i]).filter(([r])=>r.c.includes($('find').value.trim().toUpperCase())).map(([r,i])=>`<article class="card" onclick="pick(${i})"><header><h2>${esc(r.c)}</h2><b class="big ${r.n>0?'pos':'neg'}">${pc(r.g)}</b></header><div class="chips"><span class="long">лонг ${N[r.l]}</span><span class="short">шорт ${N[r.s]}</span><small>чистыми ${pc(r.n)}</small></div></article>`).join('')||'<p class="empty">Загрузка…</p>';
 }
 const hist={};
 function addCard(){
@@ -154,19 +191,20 @@ function chart(k){
  const v=d.flat().concat(k.in,k.out),lo=Math.min(...v),hi=Math.max(...v),y=x=>75-(x-lo)/(hi-lo||1)*70;
  const line=(j,c)=>`<polyline fill="none" stroke="${c}" points="${d.map((p,n)=>n*300/(d.length-1)+','+y(p[j])).join(' ')}"/>`;
  const lvl=(x,c)=>`<line x1="0" x2="300" y1="${y(x)}" y2="${y(x)}" stroke="${c}" stroke-dasharray="4"/>`;
- return`<svg viewBox="0 0 300 80" width="100%">${line(0,'#3ecf8e')+line(1,'#f26d6d')+lvl(k.in,'#3ecf8e')+lvl(k.out,'#f26d6d')}</svg>`;
+ return`<svg viewBox="0 0 300 80" width="100%">${line(0,'#4cc9f0')+line(1,'#ffb454')+lvl(k.in,'#4cc9f0')+lvl(k.out,'#ffb454')}</svg>`;
 }
 function cards(){
- return S.cards.map(k=>{const d=(hist[k.id]||[]).at(-1),op=S.open.filter(p=>p.bot==k.id),sum=S.hist.filter(p=>p.bot==k.id).reduce((a,p)=>a+p.pnl,0);
- return`<div class="r"><b>${esc(k.c)}</b> ${N[k.l]} → ${N[k.s]} ${k.on?'▶':'⏸'}<br>вход ${d?d[0].toFixed(2):'…'}% (порог ${+k.in}) · выход ${d?d[1].toFixed(2):'…'}% (порог ${+k.out})<br><small>${k.auto?'Авто: '+esc(k.note||'анализирую…'):'Ручные пороги'}</small><br><small>ордеров ${op.length}/${+k.max} по ${+k.size}$ · открытые ${op.reduce((a,p)=>a+p.pnl,0).toFixed(2)}$ · закрытые ${sum.toFixed(2)}$</small>${chart(k)}<button onclick="toggle(${+k.id})">${k.on?'Пауза':'Пуск'}</button><button onclick="exit(${+k.id})">Выход всё</button><button onclick="auto(${+k.id})">${k.auto?'Авто ✓':'Авто'}</button><button onclick="drop(${+k.id})">Удалить</button></div>`}).join('')||'<small>Выберите монету в «Спредах» и нажмите «Создать бота».</small>';
+ return S.cards.map(k=>{const d=(hist[k.id]||[]).at(-1),op=S.open.filter(p=>p.bot==k.id),sum=a=>a.reduce((x,p)=>x+p.pnl,0);
+  const num=(t,i,lim,c)=>`<div class="${c}"><small>${t}</small><strong>${d?d[i].toFixed(2)+'%':'…'}</strong><small>порог ${+lim}%</small></div>`;
+  return`<article class="card"><header><h2>${esc(k.c)}</h2><span class="tag ${k.on?'run':''}">${k.on?'Работает':'Пауза'}</span></header>${legs(k.l,k.s)}<div class="nums">${num('Вход',0,k.in,'long')}${num('Выход',1,k.out,'short')}</div>${chart(k)}<p class="meta">${k.auto?'Авто: '+esc(k.note||'анализирую…'):'Ручные пороги'}</p><meter max="${+k.max}" value="${op.length}"></meter><p class="meta">Ордеров ${op.length} из ${+k.max} по ${+k.size}$. Открытые ${usd(sum(op))}, закрытые ${usd(sum(S.hist.filter(p=>p.bot==k.id)))}</p><div class="btns"><button onclick="toggle(${+k.id})">${k.on?'Пауза':'Пуск'}</button><button class="danger" onclick="exit(${+k.id})">Выход всё</button></div><div class="btns"><button class="ghost" onclick="auto(${+k.id})">${k.auto?'Авто: вкл':'Авто: выкл'}</button><button class="ghost" onclick="drop(${+k.id})">Удалить</button></div></article>`}).join('')||'<p class="empty">Выберите монету в «Спредах» и нажмите «Создать бота».</p>';
 }
 const card=id=>S.cards.find(k=>k.id==id);
 function toggle(id){const k=card(id);k.on=!k.on;save();draw()}
 async function exit(id){card(id).on=false;save();for(const p of S.open.filter(p=>p.bot==id))await manual(p.id);draw()}
 function drop(id){if(S.open.some(p=>p.bot==id))return say('Сначала «Выход всё»');S.cards=S.cards.filter(k=>k.id!=id);save();draw()}
 function stats(){
- const a=S.hist,sum=v=>v.reduce((x,p)=>x+p.pnl,0),day=a.filter(p=>p.closed>new Date().setHours(0,0,0,0));
- return`<div class="r">Итого ${sum(a).toFixed(2)}$ · сегодня ${sum(day).toFixed(2)}$<br><small>сделок ${a.length} · прибыльных ${a.length?(a.filter(p=>p.pnl>0).length/a.length*100).toFixed(0):0}%</small></div>`;
+ const a=S.hist,sum=v=>v.reduce((x,p)=>x+p.pnl,0),t=(n,v)=>`<div><small>${n}</small>${v}</div>`;
+ return`<section class="tiles" style="margin-top:10px">${t('Итог закрытых',usd(sum(a)))}${t('Сегодня',usd(sum(a.filter(p=>p.closed>new Date().setHours(0,0,0,0)))))}${t('Сделок (до 100)',`<b>${a.length}</b>`)}${t('Прибыльных',`<b>${a.length?(a.filter(p=>p.pnl>0).length/a.length*100).toFixed(0):0}%</b>`)}</section><p class="meta">${S.bal.map((b,i)=>N[i]+' '+b.toFixed(0)+'$').join(', ')}</p>`;
 }
 async function loop(){
  if(!busy){busy=true;
