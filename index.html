@@ -105,7 +105,7 @@ function close(p,a,b,why,time){
  S.open.splice(i,1);p.pnl=net(p,a,b);p.xl=a;p.xs=b;
  S.bal[p.l]+=p.size+p.qty*(a-p.le)+p.fl-p.qty*a*FEE[p.l];
  S.bal[p.s]+=p.size+p.qty*(p.se-b)+p.fs-p.qty*b*FEE[p.s];
- S.hist.push({...p,why,closed:time});S.hist=S.hist.slice(-100);save();
+ news.push(`${p.c}: ${why}, ${p.pnl.toFixed(2)}$`);S.hist.push({...p,why,closed:time});S.hist=S.hist.slice(-100);save();
 }
 function check(p,a,b,time,how){
  if(p.out!=null&&(b/a-1)*100<=p.out){close(p,a,b,'выход по спреду'+how,time);return true}
@@ -191,8 +191,8 @@ function feed(){
  for(const k of S.cards){const s=spreads(k);if(!s)continue;
   (hist[k.id]??=[]).push(s);if(hist[k.id].length>300)hist[k.id].shift();
   if(!(Date.now()-past[k.id]?.at<3e5))once('h'+k.id,()=>loadPast(k).catch(e=>{k.note='нет свечей: '+e.message}))}
- if(sel&&tab==0&&Date.now()-selAt>3000){selAt=Date.now();once('sel',()=>order(false))}
- if(!hold)draw();
+ if(seen&&sel&&tab==0&&Date.now()-selAt>3000){selAt=Date.now();once('sel',()=>order(false))}
+ if(!hold&&seen)draw();
 }
 async function enter(k,force){
  if(!Q[k.l+k.c])return say('Цена ещё загружается');
@@ -264,6 +264,7 @@ function stats(){
  const a=S.hist,sum=v=>v.reduce((x,p)=>x+p.pnl,0),t=(n,v)=>`<div><small>${n}</small>${v}</div>`;
  return`<section class="tiles" style="margin-top:10px">${t('Итог закрытых',usd(sum(a)))}${t('Сегодня',usd(sum(a.filter(p=>p.closed>new Date().setHours(0,0,0,0)))))}${t('Сделок (до 100)',`<b>${a.length}</b>`)}${t('Прибыльных',`<b>${a.length?(a.filter(p=>p.pnl>0).length/a.length*100).toFixed(0):0}%</b>`)}</section><p class="meta">${S.bal.map((b,i)=>N[i]+' '+b.toFixed(0)+'$').join(', ')}</p>`;
 }
+const news=[];
 S.ai??={loss:1,size:100,max:3,on:false};
 let ideas=[],aiText='',aiBusy=false,aiAt=0;
 async function analyzeOne({c,l,s}){
@@ -323,7 +324,15 @@ async function trade(){
  for(const p of[...S.open])try{await monitor(p)}catch(e){say('Сделка '+p.c+': '+e.message)}
  for(const k of[...S.cards])try{await bot(k)}catch(e){say('Бот '+k.c+': '+e.message)}
 }
-const every=(ms,f)=>{const go=async()=>{try{await f()}catch(e){say(e.message)}setTimeout(go,ms)};go()};
-every(2000,trade);every(5000,async()=>{if(tab==0||!rows.length)await scan()});every(1000,feed);
+const inApp=location.search.includes('app=1'),tasks=[];
+let seen=true;
+const every=(ms,f)=>tasks.push({ms,f,at:0});
+function pulse(v=true){
+ seen=v;const now=Date.now();
+ for(const t of tasks)if(!t.busy&&now>=t.at){t.busy=true;(async()=>t.f())().catch(e=>say(e.message)).finally(()=>{t.busy=false;t.at=Date.now()+t.ms-100})}
+ return news.splice(0);
+}
+every(2000,trade);every(5000,async()=>{if(seen&&(tab==0||!rows.length))await scan()});every(1000,feed);
 every(10000,async()=>{if(S.ai.on&&Date.now()-aiAt>3e5)await analyzeAll()});
+pulse();if(!inApp)setInterval(()=>pulse(),1000);
 </script></html>
