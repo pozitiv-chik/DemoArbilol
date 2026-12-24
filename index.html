@@ -97,11 +97,26 @@ const HC=x=>x<5||!!E[x-5][6],liq=(x,c)=>x<5||V[x+c]?.v>=S.ai.vol*1e6,key=k=>k.c+
 function walk(x,a,qty){let left=qty,sum=0;for(const[p,q]of a){const t=Math.min(left,q);sum+=t*p;left-=t;if(left<=qty*1e-6)return sum/(qty-left)}throw Error('мало ликвидности на '+N[x])}
 function record(t){for(const k of[...rows,...S.cards,...S.open])T[key(k)]??={c:k.c,l:k.l,s:k.s,d:[]};
  for(const h of Object.values(T)){const a=t[h.l].get(h.c),b=t[h.s].get(h.c);if(!a||!b||Date.now()-h.at<2e4)continue;h.at=Date.now();h.d.push(((b[0]+b[1])/(a[0]+a[1])-1)*100);if(h.d.length>600)h.d.shift()}}
+// свечи одной биржи за 8 часов, кэш на 3 минуты
+const CC={};
+function past8(x,c){const k=x+c,end=Date.now();if(end-CC[k]?.at<18e4)return CC[k].p;
+ const p=Promise.all([5,4,3,2,1].map(n=>candles(x,c,end-n*576e4,end-(n-1)*576e4))).then(a=>new Map(a.flatMap(m=>[...m])));
+ p.catch(()=>delete CC[k]);CC[k]={at:end,p};return p}
 async function spreadHistory(c,l,s){
  if(!HC(l)||!HC(s))return T[key({c,l,s})]?.d||[];
- const d=[],end=Date.now();
- for(let n=3;n>0;n--){const t0=end-n*54e5,[X,Y]=await Promise.all([candles(l,c,t0,t0+54e5),candles(s,c,t0,t0+54e5)]);for(const[t,x]of X){const y=Y.get(t);if(y)d.push((y/x-1)*100)}}
+ const[X,Y]=await Promise.all([past8(l,c),past8(s,c)]),d=[];
+ for(const[t,x]of X){const y=Y.get(t);if(y)d.push((y/x-1)*100)}
  return d;
+}
+// лучшие уровни входа и выхода за окно: число циклов и расчётный профит в %
+function scanStat(d,cost,fee){
+ const q=[...d].sort((a,b)=>a-b),at=p=>q[p*(q.length-1)|0];let r={n:0,net:0};
+ for(const u of[.6,.7,.8,.9,.95])for(const v of[.05,.1,.2,.3,.4]){
+  const hi=at(u),lo=at(v),step=hi-lo-cost-fee;if(!(step>0))continue;
+  let n=0,inside=false;for(const x of d){if(!inside&&x>=hi)inside=true;else if(inside&&x<=lo){inside=false;n++}}
+  if(n*step>r.net)r={n,net:n*step};
+ }
+ return r;
 }
 const spark=(d,col='#4cc9f0')=>{if(!d||d.length<2)return'';const lo=Math.min(...d),hi=Math.max(...d);return`<svg viewBox="0 0 300 60" width="100%"><polyline fill="none" stroke="${col}" stroke-width="1.5" points="${d.map((v,i)=>(i*300/(d.length-1)).toFixed(1)+','+(58-(v-lo)/(hi-lo||1)*56).toFixed(1)).join(' ')}"/></svg>`};
 function mon(k){const v=M.map((m,i)=>[i,m.get(k.c)]).filter(x=>x[1]).sort((a,b)=>a[1][1]-b[1][1]);
@@ -393,13 +408,15 @@ async function analyzeOne({c,l,s},no,keep){
  if(d.length<(HC(l)&&HC(s)?60:40))return no('копится история');
  const tgt=[...d].sort((x,y)=>x-y)[d.length>>1]+cost/2;
  const fr=Math.max(0,(A.rate-B.rate)*100);
- keep?.({c,l,s,d,cost,fee,fr,tgt});
+ const st=scanStat(d,cost,fee);
+ keep?.({c,l,s,d,cost,fee,fr,tgt,st,short:!(HC(l)&&HC(s))});
  const profit=(entry-tgt-fee-fr)/100*size;
  if(!(profit>=min/100*size))return no('мала прибыль');
  const{all,ok,good}=cycles(d,cost,entry,tgt);
  
  if(!good)return no('спред не сходится');
- return{c,l,s,size,loss,entry,exit:tgt,profit,all,ok,le,se,fl:A.rate,fs:B.rate,score:profit*(ok+1)/(all+2)};
+ if(st.n<2)return no('мало циклов');
+ return{c,l,s,size,loss,entry,exit:tgt,profit,all,ok,le,se,fl:A.rate,fs:B.rate,st,score:st.net*(ok+1)/(all+2)};
 }
 // монитор в реальном времени
 const W=new Map,tried={};
@@ -407,16 +424,24 @@ let queue=Promise.resolve();
 const autoOpen=v=>queue=queue.then(()=>openIdea(v,true)).catch(e=>say(e.message));
 const nowG=w=>{const a=M[w.l]?.get(w.c),b=M[w.s]?.get(w.c);return a&&b?(b[0]/a[1]-1)*100:null};
 function cycles(d,cost,entry,tgt){let all=0,ok=0,inside=false;for(const x of d){if(!inside&&x-cost/2>=entry-.1){inside=true;all++}else if(inside&&x+cost/2<=tgt){inside=false;ok++}}return{all,ok,good:ok>0&&ok/all>=.5}}
+function verdict(w,g){
+ if(w.why)return[0,w.why];
+ if(w.st.n<2)return[0,'пропустить: мало циклов'];
+ const need=w.tgt+w.fee+w.fr+S.ai.min;
+ if(g<need)return[1,'ждать '+need.toFixed(2)+'%'];
+ return cycles(w.d,w.cost,g,w.tgt).good?[2,'входить']:[0,'пропустить: не сходится'];
+}
 function watchView(){
  const a=new Map;
  for(const w of W.values()){
   const g=nowG(w);if(g==null)continue;
-  const need=w.why?null:w.tgt+w.fee+w.fr+S.ai.min,gap=need==null?g-1e3:g-need;
-  if(!(a.get(w.c)?.gap>=gap))a.set(w.c,{...w,g,need,gap});
+  const[rank,text]=verdict(w,g),net=w.st?.net||0,o=a.get(w.c);
+  if(!o||rank>o.rank||rank==o.rank&&net>o.net)a.set(w.c,{...w,g,rank,text,net});
  }
  if(!a.size)return'';
- const note=w=>w.why||(w.gap>=0&&!cycles(w.d,w.cost,w.g,w.tgt).good?'не сходится':w.need.toFixed(2)+'%');
- return`<article class="card"><header><h2>Монитор: ${a.size} монет</h2></header><table><tr><th>Монета</th><td>Лонг / шорт</td><td>Спред</td><td>Вход от</td></tr>${[...a.values()].sort((x,y)=>y.gap-x.gap).map(w=>`<tr><th>${esc(w.c)}</th><td>${N[w.l]} / ${N[w.s]}</td><td class="${w.gap>=0?'pos':''}">${w.g.toFixed(2)}%</td><td>${note(w)}</td></tr>`).join('')}</table></article>`;
+ const L=[...a.values()].sort((x,y)=>y.rank-x.rank||y.net-x.net),t=L[0],pair=w=>N[w.l]+' / '+N[w.s];
+ const head=t.rank==2?`Входить в ${t.c}: лонг ${N[t.l]}, шорт ${N[t.s]}, спред ${t.g.toFixed(2)}%`:t.rank==1?`Пока не входить. Лучший по профиту кандидат ${t.c} (${pair(t)}): ${t.text}, сейчас ${t.g.toFixed(2)}%`:'Не входить, подходящих связок нет';
+ return`<article class="card"><header><h2>Решение</h2></header><p><b>${esc(head)}</b></p><div style="overflow-x:auto"><table><tr><th>Связка</th><td>Профит</td><td>Циклы</td><td>Спред</td><td>Что делать</td></tr>${L.map(w=>`<tr><th>${esc(w.c)}${w.short?'*':''}<br><small>${pair(w)}</small></th><td>${w.st?'+'+w.net.toFixed(2)+'%':'—'}</td><td>${w.st?.n??'—'}</td><td class="${w.rank==2?'pos':''}">${w.g.toFixed(2)}%</td><td>${w.text}</td></tr>`).join('')}</table></div><p class="meta">Профит и циклы посчитаны по прошлым 8 ч с лучшими для этого окна уровнями. Это оценка сверху, не прогноз. * своя запись приложения, окно короче.</p></article>`;
 }
 async function hunt(){
  if(!S.ai.on)return;
@@ -424,7 +449,7 @@ async function hunt(){
   const{size,loss,min}=S.ai,g=nowG(w);
   if(w.why||g==null||g>8||Date.now()-tried[w.c]<3e4||S.open.some(p=>p.c==w.c))continue;
   const need=w.tgt+w.fee+w.fr+min;
-  if(g<need||(w.cost+w.fee)/100*size>.7*loss||!cycles(w.d,w.cost,g,w.tgt).good)continue;
+  if(g<need||w.st.n<2||(w.cost+w.fee)/100*size>.7*loss||!cycles(w.d,w.cost,g,w.tgt).good)continue;
   tried[w.c]=Date.now();
   await autoOpen({c:w.c,l:w.l,s:w.s,size,loss,entry:g,need,exit:w.tgt,profit:(g-w.tgt-w.fee-w.fr)/100*size});
  }
@@ -477,8 +502,8 @@ function aiView(){
 <div class="btns"><button class="${S.ai.on?'danger':''}" onclick="aiAuto()">${S.ai.on?'Остановить':'Запустить'}</button><button class="ghost" onclick="analyzeAll()">${aiBusy?'Идёт поиск…':'Искать сейчас'}</button></div>
 <p class="meta">Открыто ${mine.length} из ${+S.ai.max}. ${esc(aiText)}</p>
 <details ${edit.ai?'open':''} ontoggle="edit.ai=this.open"><summary>Настройки и риск</summary><div class="form">${f('size','Объём на ногу, $')}${f('max','Сделок сразу')}${f('min','Мин. прибыль, %')}${f('vol','Мин. объём 24ч, млн $')}${f('loss','Стоп на сделку, $')}${f('day','Лимит убытка в день, $')}${f('hours','Держать до, ч')}</div></details><details ${edit.ex?'open':''} ontoggle="edit.ex=this.open"><summary>Биржи: ${N.filter((_,i)=>!S.off[i]).length} из ${N.length}</summary><div class="btns" style="flex-wrap:wrap">${N.map((n,i)=>`<button class="${S.off[i]?'ghost':''}" style="flex:1 0 30%" onclick="S.off[${i}]^=1;save();draw()">${n}</button>`).join('')}</div></details></article>`
- +mine.map(p=>`<article class="card"><header><h2>${esc(p.c)}</h2><span class="big">${usd(p.pnl)}</span></header>${legs(p.l,p.s)}<p class="meta">Цель +${(p.tp*p.size/100).toFixed(2)}$, стоп −${(p.sl*p.size/100).toFixed(2)}$</p><div class="btns"><button class="danger" onclick="manual(${+p.id})">Закрыть сделку</button></div></article>`).join('')
- +ideas.map((v,i)=>`<article class="card"><header><h2>${esc(v.c)}</h2><span class="big pos">+${v.profit.toFixed(2)}$</span></header>${legs(v.l,v.s)}<p class="meta">Спред ${v.entry.toFixed(2)}%, выход около ${v.exit.toFixed(2)}%. В истории сошёлся ${v.ok} из ${v.all} раз.</p><div class="btns"><button onclick="openIdea(${i}).catch(e=>say(e.message))">Открыть демо</button></div></article>`).join('')+watchView();
+ +watchView()+mine.map(p=>`<article class="card"><header><h2>${esc(p.c)}</h2><span class="big">${usd(p.pnl)}</span></header>${legs(p.l,p.s)}<p class="meta">Цель +${(p.tp*p.size/100).toFixed(2)}$, стоп −${(p.sl*p.size/100).toFixed(2)}$</p><div class="btns"><button class="danger" onclick="manual(${+p.id})">Закрыть сделку</button></div></article>`).join('')
+ +ideas.map((v,i)=>`<article class="card"><header><h2>${esc(v.c)}</h2><span class="big pos">+${v.profit.toFixed(2)}$</span></header>${legs(v.l,v.s)}<p class="meta">Спред ${v.entry.toFixed(2)}%, выход около ${v.exit.toFixed(2)}%. В истории сошёлся ${v.ok} из ${v.all} раз. Циклов за окно: ${v.st.n}, расчётно +${v.st.net.toFixed(2)}%.</p><div class="btns"><button onclick="openIdea(${i}).catch(e=>say(e.message))">Открыть демо</button></div></article>`).join('');
 }
 async function trade(){
  for(const p of[...S.open])try{await monitor(p)}catch(e){say('Сделка '+p.c+': '+e.message)}
