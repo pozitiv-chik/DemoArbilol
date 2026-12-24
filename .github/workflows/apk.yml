@@ -21,7 +21,7 @@ jobs:
           android {
             namespace 'app.arbdemo'
             compileSdk 34
-            defaultConfig { applicationId 'app.arbdemo'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+            defaultConfig { applicationId 'app.arbdemo'; minSdk 26; targetSdk 34; versionCode 2; versionName '1.1' }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
           EOF
@@ -81,6 +81,9 @@ jobs:
           import android.view.*;
           import android.webkit.*;
           import org.json.JSONArray;
+          import java.io.*;
+          import java.net.HttpURLConnection;
+          import java.util.Collections;
           
           public class Svc extends Service {
             static final String URL="https://pozitiv-chik.github.io/DemoArbilol/?app=1";
@@ -98,6 +101,18 @@ jobs:
               web.getSettings().setDomStorageEnabled(true);
               web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,false);
               web.setWebViewClient(new WebViewClient(){
+                @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
+                  final String u=r.getUrl().toString();
+                  if(!r.getMethod().equals("GET")||!r.getUrl().getHost().matches(".*(mexc|bingx|kucoin|hbdm|phemex|blofin|poloniex|weex|asterdex|zklighter|toobit|deribit|kraken|lbank)\\..*"))return null;
+                  InputStream in=new InputStream(){
+                    InputStream s;
+                    InputStream s()throws IOException{if(s==null){HttpURLConnection c=(HttpURLConnection)new java.net.URL(u).openConnection(); c.setConnectTimeout(8000); c.setReadTimeout(8000); s=c.getInputStream();} return s;}
+                    @Override public int read()throws IOException{return s().read();}
+                    @Override public int read(byte[] b,int o,int n)throws IOException{return s().read(b,o,n);}
+                    @Override public void close()throws IOException{if(s!=null)s.close();}
+                  };
+                  return new WebResourceResponse("application/json","utf-8",200,"OK",Collections.singletonMap("Access-Control-Allow-Origin","*"),in);
+                }
                 @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
                   if(r.isForMainFrame())new Handler(Looper.getMainLooper()).postDelayed(()->w.loadUrl(URL),10000);
                 }
