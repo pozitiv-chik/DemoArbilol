@@ -223,7 +223,8 @@ const TICK=[BN+'ticker/bookTicker?symbol=',BY+'tickers?category=linear&symbol=',
 const first=(x,j)=>x?list(x,j)[0]:j;
 async function tick(x,c){
  if(x>4){const e=E[x-5],[b,a]=await e[4](e[2](c));Q[x+c]={bid:Math.max(...b.map(l=>l[0])),ask:Math.min(...a.map(l=>l[0])),t:Date.now()};return}
- const o=first(x,await get(TICK[x]+c+SUF[x]));
+ const t0=Date.now(),o=first(x,await get(TICK[x]+c+SUF[x]));
+ if(Q[x+c]?.w>=t0)return;
  Q[x+c]={bid:+o[['bidPrice','bid1Price','bidPx','bidPr','highest_bid'][x]],ask:+o[['askPrice','ask1Price','askPx','askPr','lowest_ask'][x]],t:Date.now()};
 }
 async function slow(x,c){
@@ -233,6 +234,27 @@ async function slow(x,c){
  const o=first(x,await get(x?TICK[x]+c+SUF[x]:BN+'ticker/24hr?symbol='+c+SUF[0]));
  i.vol=x==2?o.volCcy24h*o.last:+o[['quoteVolume','turnover24h','','usdtVolume','volume_24h_quote'][x]];
 }
+// вебсокеты первых пяти бирж: адрес, подписка, пинг, разбор в [символ,bid,ask]
+const WSX=[
+['wss://fstream.binance.com/public/ws',a=>[{method:'SUBSCRIBE',params:a.map(n=>n.toLowerCase()+'@bookTicker'),id:1}],null,j=>[j.s,j.b,j.a]],
+['wss://stream.bybit.com/v5/public/linear',a=>a.map(n=>({op:'subscribe',args:['orderbook.1.'+n]})),()=>'{"op":"ping"}',j=>{const d=j.data;return d&&[d.s,d.b?.find(l=>+l[1])?.[0],d.a?.find(l=>+l[1])?.[0]]}],
+['wss://ws.okx.com:8443/ws/v5/public',a=>[{op:'subscribe',args:a.map(instId=>({channel:'tickers',instId}))}],()=>'ping',j=>{const o=j.data?.[0];return o&&[o.instId,o.bidPx,o.askPx]}],
+['wss://ws.bitget.com/v2/ws/public',a=>[{op:'subscribe',args:a.map(instId=>({instType:'USDT-FUTURES',channel:'ticker',instId}))}],()=>'ping',j=>{const o=j.data?.[0];return o&&[j.arg.instId,o.bidPr,o.askPr]}],
+['wss://fx-ws.gateio.ws/v4/ws/usdt',a=>[{time:Date.now()/1000|0,channel:'futures.book_ticker',event:'subscribe',payload:a}],()=>JSON.stringify({time:Date.now()/1000|0,channel:'futures.ping'}),j=>j.event=='update'&&[j.result.s,j.result.b,j.result.a]]];
+const conns=[];
+function stream(x,names){
+ const[url,sub,ping,parse]=WSX[x],sig=names.sort().join(),now=Date.now();let c=conns[x];
+ if(c&&(c.sig!=sig||c.ws.readyState>1||now-c.last>6e4)){if(c.ws.readyState>1&&now-c.born<5000)return;c.ws.close();c=conns[x]=null}
+ if(!c&&sig){const ws=new WebSocket(url);c=conns[x]={ws,sig,born:now,last:now,ping:now};
+  ws.onopen=()=>sub(names).forEach(m=>ws.send(JSON.stringify(m)));
+  ws.onmessage=e=>{c.last=Date.now();if(e.data=='pong')return;
+   try{const r=parse(JSON.parse(e.data));if(!r||!r[0])return;
+    const k=x+r[0].slice(0,-SUF[x].length),bid=+r[1]||Q[k]?.bid,ask=+r[2]||Q[k]?.ask;
+    if(bid&&ask)Q[k]={bid,ask,t:c.last,w:c.last}}catch(err){}}}
+ if(c&&ping&&c.ws.readyState==1&&now-c.ping>2e4){c.ping=now;c.ws.send(ping())}
+}
+const wsInd=document.body.appendChild(document.createElement('div'));
+wsInd.style.cssText='position:fixed;right:6px;bottom:calc(4px + env(safe-area-inset-bottom,0px));font-size:11px;opacity:.7;pointer-events:none;z-index:9';
 function once(id,f){if(run[id])return;run[id]=true;f().catch(()=>{}).finally(()=>run[id]=false)}
 function spreads(k){const a=Q[k.l+k.c],b=Q[k.s+k.c];return a&&b&&Date.now()-Math.min(a.t,b.t)<6000?[(b.bid/a.ask-1)*100,(b.ask/a.bid-1)*100]:null}
 async function loadPast(k){
@@ -252,7 +274,10 @@ for(const e of['pointerup','pointercancel'])addEventListener(e,()=>setTimeout(()
 function feed(){
  const need=new Map;
  for(const p of[...S.cards,...S.open])for(const x of[p.l,p.s])need.set(x+p.c,[x,p.c]);
- for(const[key,[x,c]]of need){once('q'+key,()=>tick(x,c));if(!(Date.now()-info[key]?.at<6e4))once('i'+key,()=>slow(x,c))}
+ let live=0,all=0;
+ for(let x=0;x<5;x++){const v=[...need.values()].filter(p=>p[0]==x);stream(x,v.map(p=>p[1]+SUF[x]));for(const[,c]of v){all++;if(Date.now()-Q[x+c]?.w<3000)live++}}
+ wsInd.textContent=all?'⚡ '+live+'/'+all:'';
+ for(const[key,[x,c]]of need){if(!(x<5&&Date.now()-Q[key]?.w<3000))once('q'+key,()=>tick(x,c));if(!(Date.now()-info[key]?.at<6e4))once('i'+key,()=>slow(x,c))}
  for(const k of S.cards){const s=spreads(k);if(!s)continue;
   (hist[k.id]??=[]).push(s);if(hist[k.id].length>300)hist[k.id].shift();
   if(!(Date.now()-past[k.id]?.at<3e5))once('h'+k.id,()=>loadPast(k).catch(e=>{k.note='нет свечей: '+e.message}))}
