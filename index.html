@@ -138,8 +138,8 @@ async function scan(){
  const r=await Promise.allSettled(N.map(async(_,i)=>S.off[i]?new Map:tickers(i))),t=r.map(v=>v.value||new Map),bad=N.filter((_,i)=>!r[i].value),out=[];M=t;
  const all=[];
  for(const c of new Set(t.flatMap(m=>[...m.keys()]))){let best=null;const ps=[];
-  t.forEach((A,l)=>t.forEach((B,s)=>{const a=A.get(c),b=B.get(c);if(l==s||!a||!b||!liq(l,c)||!liq(s,c))return;const g=b[0]/a[1]-1,n=g-2*(FEE[l]+FEE[s]);if(n>0&&g<.1)ps.push({c,l,s,g,n});if(!best||g>best.g)best={c,l,s,g}}));
-  all.push(...ps.sort((a,b)=>b.n-a.n).slice(0,3));
+  t.forEach((A,l)=>t.forEach((B,s)=>{const a=A.get(c),b=B.get(c);if(l==s||!a||!b||!liq(l,c)||!liq(s,c))return;const g=b[0]/a[1]-1,n=g-2*(FEE[l]+FEE[s]);if(g<.1)ps.push({c,l,s,g,n});if(!best||g>best.g)best={c,l,s,g}}));
+  all.push(...ps.sort((a,b)=>b.n-a.n).slice(0,3).filter((p,i)=>!i||p.n>0));
   if(best&&best.g>0&&best.g<.1){best.n=best.g-2*(FEE[best.l]+FEE[best.s]);out.push(best)}}
  cands=all.sort((a,b)=>b.n-a.n);rows=out.sort((a,b)=>b.n-a.n).slice(0,60);record(t);say(bad.length?'Нет связи: '+bad.join(', '):'');
 }
@@ -334,6 +334,7 @@ function stats(){
 const news=[];
 S.ai={loss:1,size:100,max:3,on:false,min:.3,vol:1,day:5,hours:6,...S.ai};
 let ideas=[],aiText='',aiBusy=false,aiAt=0;
+const COINS=200; // сколько монет автопилот проверяет за проход
 const today=()=>new Date().setHours(0,0,0,0);
 const dayPnl=()=>[...S.hist.filter(p=>p.ai&&p.closed>today()),...S.open.filter(p=>p.ai)].reduce((x,p)=>x+p.pnl,0);
 async function analyzeOne({c,l,s},no){
@@ -360,16 +361,23 @@ async function analyzeAll(){
  if(aiBusy)return;aiBusy=true;
  try{
   await scan();
-  const top=cands.filter(r=>!S.open.some(p=>p.c==r.c)).slice(0,100),found=[],why={},no=t=>{why[t]=(why[t]||0)+1};
-  for(let i=0;i<top.length;i+=4){aiText=`Проверяю ${Math.min(i+4,top.length)} из ${top.length}`;
-   await Promise.all(top.slice(i,i+4).map(async r=>{try{const v=await analyzeOne(r,no);if(v)found.push(v)}catch(e){no('нет данных')}}))}
-  ideas=found.sort((a,b)=>b.score-a.score).filter(v=>found.find(w=>w.c==v.c)==v).slice(0,Math.max(8,S.ai.max));
-  if(S.ai.on)for(const v of[...ideas])await openIdea(ideas.indexOf(v),true).catch(()=>no('ошибка входа'));
-  aiText=`${new Date().toLocaleTimeString()}: проверено пар ${top.length}, подходящих монет ${new Set(found.map(v=>v.c)).size}. Отсеяно: ${Object.entries(why).map(([k,n])=>k+' '+n).join(', ')||'ничего'}.`;
+  const coins=new Set,top=cands.filter(r=>!S.open.some(p=>p.c==r.c)&&(coins.has(r.c)||coins.size<COINS&&coins.add(r.c))),found=[],why={},no=t=>{why[t]=(why[t]||0)+1};
+  // копим историю спреда по всем кандидатам: без неё пары с бирж без свечей не проходят
+  for(const r of top)T[key(r)]??={c:r.c,l:r.l,s:r.s,d:[]};
+  const free=v=>!S.open.some(p=>p.c==v.c),best=a=>a.filter(free).sort((x,y)=>y.score-x.score);
+  const enterAll=async a=>{if(S.ai.on)for(const v of a)if(free(v))await openIdea(v,true).catch(()=>no('ошибка входа'))};
+  for(let i=0;i<top.length;i+=4){aiText=`Монет в проходе: ${coins.size}. Проверяю пару ${Math.min(i+4,top.length)} из ${top.length}`;
+   const n=found.length;
+   await Promise.all(top.slice(i,i+4).map(async r=>{try{const v=await analyzeOne(r,no);if(v)found.push(v)}catch(e){no('нет данных')}}));
+   // входим сразу: за длинный проход спред успел бы сузиться
+   await enterAll(best(found.slice(n)))}
+  ideas=best(found).filter((v,i,a)=>a.findIndex(w=>w.c==v.c)==i).slice(0,Math.max(8,S.ai.max));
+  await enterAll([...ideas]);
+  aiText=`${new Date().toLocaleTimeString()}: проверено монет ${coins.size} (пар ${top.length}), подходящих монет ${new Set(found.map(v=>v.c)).size}. Отсеяно: ${Object.entries(why).map(([k,n])=>k+' '+n).join(', ')||'ничего'}.`;
  }catch(e){aiText='Ошибка: '+e.message}finally{aiBusy=false;aiAt=Date.now()}
 }
 async function openIdea(i,byAuto){
- const v=ideas[i];if(!v)return;
+ const v=typeof i=='object'?i:ideas[i];if(!v)return;
  const{c,l,s,size,loss}=v;
  if(S.open.some(p=>p.c==c))return say('По этой монете уже есть сделка');
  if(byAuto){
@@ -384,7 +392,7 @@ async function openIdea(i,byAuto){
  S.bal[l]-=size*(1+FEE[l]);S.bal[s]-=size*(1+FEE[s]);
  const now=Date.now();
  S.open.push({id:S.id++,ai:true,c,l,s,size,qty,le,se,tp:v.profit/size*100,sl:loss/size*100,out:Math.min(v.exit,g-200*(FEE[l]+FEE[s])-.1),end:now+S.ai.hours*36e5,opened:now,seen:now,pnl:0,lr:f1[0],lt:f1[1],sr:f2[0],st:f2[1],fl:0,fs:0});
- ideas.splice(i,1);save();say('Открыто: '+c);news.push(`${c}: открыта сделка, цель +${v.profit.toFixed(2)}$`);
+ ideas=ideas.filter(w=>w.c!=c);save();say('Открыто: '+c);news.push(`${c}: открыта сделка, цель +${v.profit.toFixed(2)}$`);
 }
 function aiSet(n,v){const x=+v;if(x>0){S.ai[n]=x;ideas=[];save()}}
 function aiAuto(){S.ai.on=!S.ai.on;save();if(S.ai.on)analyzeAll();draw()}
