@@ -222,7 +222,7 @@ const card=id=>S.cards.find(k=>k.id==id),fees=k=>200*(FEE[k.l]+FEE[k.s]),MARGIN=
 const TICK=[BN+'ticker/bookTicker?symbol=',BY+'tickers?category=linear&symbol=',OK+'market/ticker?instId=',BG+'ticker?productType=USDT-FUTURES&symbol=',GT+'tickers?contract='];
 const first=(x,j)=>x?list(x,j)[0]:j;
 async function tick(x,c){
- if(x>4){const e=E[x-5],[b,a]=await e[4](e[2](c));Q[x+c]={bid:Math.max(...b.map(l=>l[0])),ask:Math.min(...a.map(l=>l[0])),t:Date.now()};return}
+ if(x>4){const t0=Date.now(),e=E[x-5],[b,a]=await e[4](e[2](c));if(!(Q[x+c]?.w>=t0))Q[x+c]={bid:Math.max(...b.map(l=>l[0])),ask:Math.min(...a.map(l=>l[0])),t:Date.now()};return}
  const t0=Date.now(),o=first(x,await get(TICK[x]+c+SUF[x]));
  if(Q[x+c]?.w>=t0)return;
  Q[x+c]={bid:+o[['bidPrice','bid1Price','bidPx','bidPr','highest_bid'][x]],ask:+o[['askPrice','ask1Price','askPx','askPr','lowest_ask'][x]],t:Date.now()};
@@ -242,16 +242,32 @@ const WSX=[
 ['wss://ws.bitget.com/v2/ws/public',a=>[{op:'subscribe',args:a.map(instId=>({instType:'USDT-FUTURES',channel:'ticker',instId}))}],()=>'ping',j=>{const o=j.data?.[0];return o&&[j.arg.instId,o.bidPr,o.askPr]}],
 ['wss://fx-ws.gateio.ws/v4/ws/usdt',a=>[{time:Date.now()/1000|0,channel:'futures.book_ticker',event:'subscribe',payload:a}],()=>JSON.stringify({time:Date.now()/1000|0,channel:'futures.ping'}),j=>j.event=='update'&&[j.result.s,j.result.b,j.result.a]]];
 const conns=[];
-function stream(x,names){
- const[url,sub,ping,parse]=WSX[x],sig=names.sort().join(),now=Date.now();let c=conns[x];
- if(c&&(c.sig!=sig||c.ws.readyState>1||now-c.last>6e4)){if(c.ws.readyState>1&&now-c.born<5000)return;c.ws.close();c=conns[x]=null}
- if(!c&&sig){const ws=new WebSocket(url);c=conns[x]={ws,sig,born:now,last:now,ping:now};
+// остальные биржи по номеру в N
+const each=f=>a=>a.map(f),txt=t=>()=>t;
+Object.assign(WSX,{
+5:['wss://contract.mexc.com/edge',each(symbol=>({method:'sub.ticker',param:{symbol}})),txt('{"method":"ping"}'),j=>j.channel=='push.ticker'&&[j.data.symbol,j.data.bid1,j.data.ask1]],
+6:['wss://open-api-swap.bingx.com/swap-market',each(n=>({id:n,reqType:'sub',dataType:n+'@bookTicker'})),null,j=>j.data&&[j.data.s,j.data.b,j.data.a]],
+8:['wss://api.hbdm.com/linear-swap-ws',each(n=>({sub:'market.'+n+'.bbo',id:n})),null,j=>j.tick&&[j.ch.split('.')[1],j.tick.bid?.[0],j.tick.ask?.[0]]],
+10:['wss://openapi.blofin.com/ws/public',a=>[{op:'subscribe',args:a.map(instId=>({channel:'tickers',instId}))}],txt('ping'),j=>j.data?.[0]&&[j.data[0].instId,j.data[0].bidPrice,j.data[0].askPrice]],
+11:['wss://api.hyperliquid.xyz/ws',each(coin=>({method:'subscribe',subscription:{type:'l2Book',coin}})),txt('{"method":"ping"}'),j=>j.channel=='l2Book'&&[j.data.coin,j.data.levels[0][0]?.px,j.data.levels[1][0]?.px]],
+12:['wss://ws.poloniex.com/ws/v3/public',a=>[{event:'subscribe',channel:['tickers'],symbols:a}],txt('{"event":"ping"}'),j=>j.data?.[0]&&[j.data[0].s,j.data[0].bPx,j.data[0].aPx]],
+14:['wss://fstream.asterdex.com/ws',...WSX[0].slice(1)],
+16:['wss://stream.toobit.com/quote/ws/v1',each(symbol=>({symbol,topic:'depth',event:'sub',params:{binary:false}})),()=>'{"ping":'+Date.now()+'}',j=>{const d=j.data?.[0];return j.topic=='depth'&&d&&[d.s,d.b?.[0]?.[0],d.a?.[0]?.[0]]}],
+17:['wss://www.deribit.com/ws/api/v2',a=>[{jsonrpc:'2.0',id:1,method:'public/subscribe',params:{channels:a.map(n=>'quote.'+n)}}],txt('{"jsonrpc":"2.0","id":2,"method":"public/test"}'),j=>{const d=j.params?.data;return d&&[d.instrument_name,d.best_bid_price,d.best_ask_price]}],
+18:['wss://futures.kraken.com/ws/v1',a=>[{event:'subscribe',feed:'ticker',product_ids:a}],txt('{"event":"subscribe","feed":"heartbeat"}'),j=>j.feed=='ticker'&&[j.product_id,j.bid,j.ask]]});
+function stream(x,coins){
+ const[url,sub,ping,parse]=WSX[x],map=new Map(coins.map(c=>[x>4?E[x-5][2](c):c+SUF[x],c])),names=[...map.keys()].sort(),sig=names.join(),now=Date.now();let o=conns[x];
+ if(o&&(o.sig!=sig||o.ws.readyState>1||now-o.last>6e4)){if(o.ws.readyState>1&&now-o.born<5000)return;o.ws.close();o=conns[x]=null}
+ if(!o&&sig){const ws=new WebSocket(url);o=conns[x]={ws,sig,born:now,last:now,ping:now};
   ws.onopen=()=>sub(names).forEach(m=>ws.send(JSON.stringify(m)));
-  ws.onmessage=e=>{c.last=Date.now();if(e.data=='pong')return;
-   try{const r=parse(JSON.parse(e.data));if(!r||!r[0])return;
-    const k=x+r[0].slice(0,-SUF[x].length),bid=+r[1]||Q[k]?.bid,ask=+r[2]||Q[k]?.ask;
-    if(bid&&ask)Q[k]={bid,ask,t:c.last,w:c.last}}catch(err){}}}
- if(c&&ping&&c.ws.readyState==1&&now-c.ping>2e4){c.ping=now;c.ws.send(ping())}
+  ws.onmessage=async e=>{o.last=Date.now();try{
+    const t=typeof e.data=='string'?e.data:await new Response(e.data.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    if(t=='pong')return;if(t=='Ping')return ws.send('Pong');
+    const j=JSON.parse(t);if(j.ping)return ws.send(JSON.stringify({pong:j.ping}));
+    const r=parse(j),coin=r&&map.get(r[0]);if(!coin)return;
+    const k=x+coin,bid=+r[1]||Q[k]?.bid,ask=+r[2]||Q[k]?.ask;
+    if(bid&&ask)Q[k]={bid,ask,t:o.last,w:o.last}}catch(err){}}}
+ if(o&&ping&&o.ws.readyState==1&&now-o.ping>2e4){o.ping=now;o.ws.send(ping())}
 }
 const wsInd=document.body.appendChild(document.createElement('div'));
 wsInd.style.cssText='position:fixed;right:6px;bottom:calc(4px + env(safe-area-inset-bottom,0px));font-size:11px;opacity:.7;pointer-events:none;z-index:9';
@@ -275,9 +291,10 @@ function feed(){
  const need=new Map;
  for(const p of[...S.cards,...S.open])for(const x of[p.l,p.s])need.set(x+p.c,[x,p.c]);
  let live=0,all=0;
- for(let x=0;x<5;x++){const v=[...need.values()].filter(p=>p[0]==x);stream(x,v.map(p=>p[1]+SUF[x]));for(const[,c]of v){all++;if(Date.now()-Q[x+c]?.w<3000)live++}}
- wsInd.textContent=all?'⚡ '+live+'/'+all:'';
- for(const[key,[x,c]]of need){if(!(x<5&&Date.now()-Q[key]?.w<3000))once('q'+key,()=>tick(x,c));if(!(Date.now()-info[key]?.at<6e4))once('i'+key,()=>slow(x,c))}
+ const poll=new Set;
+ WSX.forEach((_,x)=>{const v=[...need.values()].filter(p=>p[0]==x);stream(x,v.map(p=>p[1]));for(const[,c]of v){all++;if(Date.now()-Q[x+c]?.w<3000)live++;else poll.add(N[x])}});
+ wsInd.textContent=all?'⚡ '+live+'/'+all+(poll.size?' · опрос: '+[...poll].join(', '):''):'';
+ for(const[key,[x,c]]of need){if(!(Date.now()-Q[key]?.w<3000))once('q'+key,()=>tick(x,c));if(!(Date.now()-info[key]?.at<6e4))once('i'+key,()=>slow(x,c))}
  for(const k of S.cards){const s=spreads(k);if(!s)continue;
   (hist[k.id]??=[]).push(s);if(hist[k.id].length>300)hist[k.id].shift();
   if(!(Date.now()-past[k.id]?.at<3e5))once('h'+k.id,()=>loadPast(k).catch(e=>{k.note='нет свечей: '+e.message}))}
