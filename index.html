@@ -132,13 +132,16 @@ async function candles(x,c,a,b){
  const u=x==0?`${BN}klines?interval=1m&limit=200&symbol=${n}&startTime=${a}&endTime=${b}`:x==1?`${BY}kline?category=linear&interval=1&limit=200&symbol=${n}&start=${a}&end=${b}`:x==2?`${OK}market/history-candles?bar=1m&limit=100&instId=${n}&after=${b+1}&before=${a-1}`:x==3?`${BG}candles?productType=USDT-FUTURES&granularity=1m&limit=200&symbol=${n}&startTime=${a}&endTime=${b}`:`${GT}candlesticks?interval=1m&contract=${n}&from=${a/1000|0}&to=${b/1000|0}`;
  return new Map(list(x,await get(u)).map(k=>x==4?[k.t*1000,+k.c]:[+k[0],+k[4]]).sort((p,q)=>p[0]-q[0]));
 }
+let cands=[];
 async function scan(){
  scAt=Date.now();
  const r=await Promise.allSettled(N.map(async(_,i)=>S.off[i]?new Map:tickers(i))),t=r.map(v=>v.value||new Map),bad=N.filter((_,i)=>!r[i].value),out=[];M=t;
- for(const c of new Set(t.flatMap(m=>[...m.keys()]))){let best=null;
-  t.forEach((A,l)=>t.forEach((B,s)=>{const a=A.get(c),b=B.get(c);if(l==s||!a||!b||!liq(l,c)||!liq(s,c))return;const g=b[0]/a[1]-1;if(!best||g>best.g)best={c,l,s,g}}));
+ const all=[];
+ for(const c of new Set(t.flatMap(m=>[...m.keys()]))){let best=null;const ps=[];
+  t.forEach((A,l)=>t.forEach((B,s)=>{const a=A.get(c),b=B.get(c);if(l==s||!a||!b||!liq(l,c)||!liq(s,c))return;const g=b[0]/a[1]-1,n=g-2*(FEE[l]+FEE[s]);if(n>0&&g<.1)ps.push({c,l,s,g,n});if(!best||g>best.g)best={c,l,s,g}}));
+  all.push(...ps.sort((a,b)=>b.n-a.n).slice(0,3));
   if(best&&best.g>0&&best.g<.1){best.n=best.g-2*(FEE[best.l]+FEE[best.s]);out.push(best)}}
- rows=out.sort((a,b)=>b.n-a.n).slice(0,60);record(t);say(bad.length?'Нет связи: '+bad.join(', '):'');
+ cands=all.sort((a,b)=>b.n-a.n);rows=out.sort((a,b)=>b.n-a.n).slice(0,60);record(t);say(bad.length?'Нет связи: '+bad.join(', '):'');
 }
 async function order(open){
  const{c,l,s}=sel,size=+$('size').value,tp=+$('tp').value,sl=+$('sl').value;
@@ -357,12 +360,12 @@ async function analyzeAll(){
  if(aiBusy)return;aiBusy=true;
  try{
   await scan();
-  const top=rows.filter(r=>r.n>0&&!S.open.some(p=>p.c==r.c)).slice(0,40),found=[],why={},no=t=>{why[t]=(why[t]||0)+1};
+  const top=cands.filter(r=>!S.open.some(p=>p.c==r.c)).slice(0,100),found=[],why={},no=t=>{why[t]=(why[t]||0)+1};
   for(let i=0;i<top.length;i+=4){aiText=`Проверяю ${Math.min(i+4,top.length)} из ${top.length}`;
    await Promise.all(top.slice(i,i+4).map(async r=>{try{const v=await analyzeOne(r,no);if(v)found.push(v)}catch(e){no('нет данных')}}))}
-  ideas=found.sort((a,b)=>b.score-a.score).slice(0,8);
+  ideas=found.sort((a,b)=>b.score-a.score).filter(v=>found.find(w=>w.c==v.c)==v).slice(0,Math.max(8,S.ai.max));
   if(S.ai.on)for(const v of[...ideas])await openIdea(ideas.indexOf(v),true).catch(()=>no('ошибка входа'));
-  aiText=`${new Date().toLocaleTimeString()}: проверено ${top.length}, подходит ${found.length}. Отсеяно: ${Object.entries(why).map(([k,n])=>k+' '+n).join(', ')||'ничего'}.`;
+  aiText=`${new Date().toLocaleTimeString()}: проверено пар ${top.length}, подходящих монет ${new Set(found.map(v=>v.c)).size}. Отсеяно: ${Object.entries(why).map(([k,n])=>k+' '+n).join(', ')||'ничего'}.`;
  }catch(e){aiText='Ошибка: '+e.message}finally{aiBusy=false;aiAt=Date.now()}
 }
 async function openIdea(i,byAuto){
