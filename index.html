@@ -337,7 +337,7 @@ let ideas=[],aiText='',aiBusy=false,aiAt=0;
 const COINS=200; // сколько монет автопилот проверяет за проход
 const today=()=>new Date().setHours(0,0,0,0);
 const dayPnl=()=>[...S.hist.filter(p=>p.ai&&p.closed>today()),...S.open.filter(p=>p.ai)].reduce((x,p)=>x+p.pnl,0);
-async function analyzeOne({c,l,s},no){
+async function analyzeOne({c,l,s},no,keep){
  const{size,loss,min,vol}=S.ai;
  await Promise.all([slow(l,c),slow(s,c),tick(l,c),tick(s,c)]);
  const A=info[l+c],B=info[s+c];
@@ -350,12 +350,42 @@ async function analyzeOne({c,l,s},no){
  const d=await spreadHistory(c,l,s);
  if(d.length<(HC(l)&&HC(s)?60:40))return no('копится история');
  const tgt=[...d].sort((x,y)=>x-y)[d.length>>1]+cost/2;
- const profit=(entry-tgt-fee-Math.max(0,(A.rate-B.rate)*100))/100*size;
+ const fr=Math.max(0,(A.rate-B.rate)*100);
+ keep?.({c,l,s,d,cost,fee,fr,tgt});
+ const profit=(entry-tgt-fee-fr)/100*size;
  if(!(profit>=min/100*size))return no('мала прибыль');
- let all=0,ok=0,inside=false;
- for(const x of d){if(!inside&&x-cost/2>=entry-.1){inside=true;all++}else if(inside&&x+cost/2<=tgt){inside=false;ok++}}
- if(!ok||ok/all<.5)return no('спред не сходится');
+ const{all,ok,good}=cycles(d,cost,entry,tgt);
+ 
+ if(!good)return no('спред не сходится');
  return{c,l,s,size,loss,entry,exit:tgt,profit,all,ok,le,se,fl:A.rate,fs:B.rate,score:profit*(ok+1)/(all+2)};
+}
+// монитор в реальном времени
+const W=new Map,tried={};
+let queue=Promise.resolve();
+const autoOpen=v=>queue=queue.then(()=>openIdea(v,true)).catch(e=>say(e.message));
+const nowG=w=>{const a=M[w.l]?.get(w.c),b=M[w.s]?.get(w.c);return a&&b?(b[0]/a[1]-1)*100:null};
+function cycles(d,cost,entry,tgt){let all=0,ok=0,inside=false;for(const x of d){if(!inside&&x-cost/2>=entry-.1){inside=true;all++}else if(inside&&x+cost/2<=tgt){inside=false;ok++}}return{all,ok,good:ok>0&&ok/all>=.5}}
+function watchView(){
+ const a=new Map;
+ for(const w of W.values()){
+  const g=nowG(w);if(g==null)continue;
+  const need=w.why?null:w.tgt+w.fee+w.fr+S.ai.min,gap=need==null?g-1e3:g-need;
+  if(!(a.get(w.c)?.gap>=gap))a.set(w.c,{...w,g,need,gap});
+ }
+ if(!a.size)return'';
+ const note=w=>w.why||(w.gap>=0&&!cycles(w.d,w.cost,w.g,w.tgt).good?'не сходится':w.need.toFixed(2)+'%');
+ return`<article class="card"><header><h2>Монитор: ${a.size} монет</h2></header><table><tr><th>Монета</th><td>Лонг / шорт</td><td>Спред</td><td>Вход от</td></tr>${[...a.values()].sort((x,y)=>y.gap-x.gap).map(w=>`<tr><th>${esc(w.c)}</th><td>${N[w.l]} / ${N[w.s]}</td><td class="${w.gap>=0?'pos':''}">${w.g.toFixed(2)}%</td><td>${note(w)}</td></tr>`).join('')}</table></article>`;
+}
+async function hunt(){
+ if(!S.ai.on)return;
+ for(const w of[...W.values()]){
+  const{size,loss,min}=S.ai,g=nowG(w);
+  if(w.why||g==null||g>8||Date.now()-tried[w.c]<3e4||S.open.some(p=>p.c==w.c))continue;
+  const need=w.tgt+w.fee+w.fr+min;
+  if(g<need||(w.cost+w.fee)/100*size>.7*loss||!cycles(w.d,w.cost,g,w.tgt).good)continue;
+  tried[w.c]=Date.now();
+  await autoOpen({c:w.c,l:w.l,s:w.s,size,loss,entry:g,need,exit:w.tgt,profit:(g-w.tgt-w.fee-w.fr)/100*size});
+ }
 }
 async function analyzeAll(){
  if(aiBusy)return;aiBusy=true;
@@ -364,11 +394,13 @@ async function analyzeAll(){
   const coins=new Set,top=cands.filter(r=>!S.open.some(p=>p.c==r.c)&&(coins.has(r.c)||coins.size<COINS&&coins.add(r.c))),found=[],why={},no=t=>{why[t]=(why[t]||0)+1};
   // копим историю спреда по всем кандидатам: без неё пары с бирж без свечей не проходят
   for(const r of top)T[key(r)]??={c:r.c,l:r.l,s:r.s,d:[]};
+  const ks=new Set(top.map(key));for(const k of W.keys())if(!ks.has(k))W.delete(k);
+  for(const r of top)if(!W.has(key(r)))W.set(key(r),{c:r.c,l:r.l,s:r.s,why:'ждёт проверки'});
   const free=v=>!S.open.some(p=>p.c==v.c),best=a=>a.filter(free).sort((x,y)=>y.score-x.score);
-  const enterAll=async a=>{if(S.ai.on)for(const v of a)if(free(v))await openIdea(v,true).catch(()=>no('ошибка входа'))};
+  const enterAll=async a=>{if(S.ai.on)for(const v of a)if(free(v))await autoOpen(v)};
   for(let i=0;i<top.length;i+=4){aiText=`Монет в проходе: ${coins.size}. Проверяю пару ${Math.min(i+4,top.length)} из ${top.length}`;
    const n=found.length;
-   await Promise.all(top.slice(i,i+4).map(async r=>{try{const v=await analyzeOne(r,no);if(v)found.push(v)}catch(e){no('нет данных')}}));
+   await Promise.all(top.slice(i,i+4).map(async r=>{let why='нет данных',w;try{const v=await analyzeOne(r,t=>{why=t;no(t)},x=>w=x);if(v)found.push(v)}catch(e){no('нет данных')}W.set(key(r),w||{c:r.c,l:r.l,s:r.s,why})}));
    // входим сразу: за длинный проход спред успел бы сузиться
    await enterAll(best(found.slice(n)))}
   ideas=best(found).filter((v,i,a)=>a.findIndex(w=>w.c==v.c)==i).slice(0,Math.max(8,S.ai.max));
@@ -387,14 +419,14 @@ async function openIdea(i,byAuto){
  await tick(l,c);
  const qty=size/Q[l+c].ask,[le,se,f1,f2]=await Promise.all([fill(l,c,qty,true),fill(s,c,qty,false),funding(l,c),funding(s,c)]);
  const g=(se/le-1)*100;
- if(g<v.entry-.15)return say(c+': спред уже сузился');
+ if(g<(v.need??v.entry-.15))return say(c+': спред уже сузился');
  if(S.bal[l]<size*(1+FEE[l])||S.bal[s]<size*(1+FEE[s]))return say('Не хватает демо-баланса');
  S.bal[l]-=size*(1+FEE[l]);S.bal[s]-=size*(1+FEE[s]);
  const now=Date.now();
  S.open.push({id:S.id++,ai:true,c,l,s,size,qty,le,se,tp:v.profit/size*100,sl:loss/size*100,out:Math.min(v.exit,g-200*(FEE[l]+FEE[s])-.1),end:now+S.ai.hours*36e5,opened:now,seen:now,pnl:0,lr:f1[0],lt:f1[1],sr:f2[0],st:f2[1],fl:0,fs:0});
  ideas=ideas.filter(w=>w.c!=c);save();say('Открыто: '+c);news.push(`${c}: открыта сделка, цель +${v.profit.toFixed(2)}$`);
 }
-function aiSet(n,v){const x=+v;if(x>0){S.ai[n]=x;ideas=[];save()}}
+function aiSet(n,v){const x=+v;if(x>0){S.ai[n]=x;ideas=[];aiAt=0;save()}}
 function aiAuto(){S.ai.on=!S.ai.on;save();if(S.ai.on)analyzeAll();draw()}
 function aiView(){
  const f=(n,t)=>`<label>${t}<input inputmode="decimal" value="${+S.ai[n]}" onchange="aiSet('${n}',this.value)"></label>`;
@@ -404,7 +436,7 @@ function aiView(){
 <p class="meta">Открыто ${mine.length} из ${+S.ai.max}. ${esc(aiText)}</p>
 <details ${edit.ai?'open':''} ontoggle="edit.ai=this.open"><summary>Настройки и риск</summary><div class="form">${f('size','Объём на ногу, $')}${f('max','Сделок сразу')}${f('min','Мин. прибыль, %')}${f('vol','Мин. объём 24ч, млн $')}${f('loss','Стоп на сделку, $')}${f('day','Лимит убытка в день, $')}${f('hours','Держать до, ч')}</div></details><details ${edit.ex?'open':''} ontoggle="edit.ex=this.open"><summary>Биржи: ${N.filter((_,i)=>!S.off[i]).length} из ${N.length}</summary><div class="btns" style="flex-wrap:wrap">${N.map((n,i)=>`<button class="${S.off[i]?'ghost':''}" style="flex:1 0 30%" onclick="S.off[${i}]^=1;save();draw()">${n}</button>`).join('')}</div></details></article>`
  +mine.map(p=>`<article class="card"><header><h2>${esc(p.c)}</h2><span class="big">${usd(p.pnl)}</span></header>${legs(p.l,p.s)}<p class="meta">Цель +${(p.tp*p.size/100).toFixed(2)}$, стоп −${(p.sl*p.size/100).toFixed(2)}$</p><div class="btns"><button class="danger" onclick="manual(${+p.id})">Закрыть сделку</button></div></article>`).join('')
- +ideas.map((v,i)=>`<article class="card"><header><h2>${esc(v.c)}</h2><span class="big pos">+${v.profit.toFixed(2)}$</span></header>${legs(v.l,v.s)}<p class="meta">Спред ${v.entry.toFixed(2)}%, выход около ${v.exit.toFixed(2)}%. В истории сошёлся ${v.ok} из ${v.all} раз.</p><div class="btns"><button onclick="openIdea(${i}).catch(e=>say(e.message))">Открыть демо</button></div></article>`).join('');
+ +ideas.map((v,i)=>`<article class="card"><header><h2>${esc(v.c)}</h2><span class="big pos">+${v.profit.toFixed(2)}$</span></header>${legs(v.l,v.s)}<p class="meta">Спред ${v.entry.toFixed(2)}%, выход около ${v.exit.toFixed(2)}%. В истории сошёлся ${v.ok} из ${v.all} раз.</p><div class="btns"><button onclick="openIdea(${i}).catch(e=>say(e.message))">Открыть демо</button></div></article>`).join('')+watchView();
 }
 async function trade(){
  for(const p of[...S.open])try{await monitor(p)}catch(e){say('Сделка '+p.c+': '+e.message)}
@@ -420,5 +452,8 @@ function pulse(v=true){
 }
 every(2000,trade);every(1e4,async()=>{if(seen&&tab==0||Date.now()-scAt>3e4)await scan()});every(1000,feed);
 every(10000,async()=>{if(S.ai.on&&Date.now()-aiAt>6e4)await analyzeAll()});
+// каждая биржа обновляет цены сама, медленная не задерживает остальные
+N.forEach((_,i)=>every(2000,async()=>{if(!S.off[i]&&[...W.values()].some(w=>(w.l==i||w.s==i)&&(seen&&tab==3||S.ai.on&&!w.why)))try{const m=await tickers(i);M[i]=m}catch(e){}}));
+every(1000,hunt);
 pulse();if(!inApp)setInterval(()=>pulse(),1000);
 </script></html>
