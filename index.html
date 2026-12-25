@@ -316,21 +316,30 @@ function feed(){
  if(seen&&sel&&tab==0&&Date.now()-selAt>3000){selAt=Date.now();once('sel',()=>order(false))}
  if(!hold&&seen)draw();
 }
-async function enter(k,force){
- if(!Q[k.l+k.c])return say('Цена ещё загружается');
- const qty=k.size/Q[k.l+k.c].ask;
- const[le,se,fl,fs]=await Promise.all([fill(k.l,k.c,qty,true),fill(k.s,k.c,qty,false),funding(k.l,k.c),funding(k.s,k.c)]);
+async function enter(k,force,rev){
+ const l=rev?k.s:k.l,s=rev?k.l:k.s,need=rev?-k.out:k.in,out=rev?-k.in:k.out;
+ if(!Q[l+k.c])return say('Цена ещё загружается');
+ const qty=k.size/Q[l+k.c].ask;
+ const[le,se,fl,fs]=await Promise.all([fill(l,k.c,qty,true),fill(s,k.c,qty,false),funding(l,k.c),funding(s,k.c)]);
  const i=(se/le-1)*100;
- if(!force&&i<k.in)return;
- if(S.bal[k.l]<k.size*(1+FEE[k.l])||S.bal[k.s]<k.size*(1+FEE[k.s]))return say('Не хватает демо-баланса');
- S.bal[k.l]-=k.size*(1+FEE[k.l]);S.bal[k.s]-=k.size*(1+FEE[k.s]);
- const now=Date.now();
- S.open.push({id:S.id++,bot:k.id,c:k.c,l:k.l,s:k.s,size:k.size,qty,le,se,tp:0,sl:k.sl,out:k.auto||force?Math.min(k.out,i-fees(k)-MARGIN):k.out,opened:now,seen:now,pnl:0,lr:fl[0],lt:fl[1],sr:fs[0],st:fs[1],fl:0,fs:0});save();
+ if(!force&&i<need)return;
+ // глубина: в стакане должен быть запас в depth раз больше ордера
+ if(k.depth>1)await Promise.all([fill(l,k.c,qty*k.depth,true),fill(s,k.c,qty*k.depth,false)]);
+ if(S.bal[l]<k.size*(1+FEE[l])||S.bal[s]<k.size*(1+FEE[s]))return say('Не хватает демо-баланса');
+ S.bal[l]-=k.size*(1+FEE[l]);S.bal[s]-=k.size*(1+FEE[s]);
+ const now=k.last=Date.now();
+ S.open.push({id:S.id++,bot:k.id,c:k.c,l,s,size:k.size,qty,le,se,tp:0,sl:k.sl,out:k.auto||force?Math.min(out,i-fees(k)-MARGIN):out,opened:now,seen:now,pnl:0,lr:fl[0],lt:fl[1],sr:fs[0],st:fs[1],fl:0,fs:0});save();
 }
+const sig={};
 async function bot(k){
- const s=spreads(k);
- if(!s||!k.on||(k.auto&&!(Date.now()-k.at<6e5))||s[0]<k.in||S.open.filter(p=>p.bot==k.id).length>=k.max)return;
- await enter(k,false);
+ const s=spreads(k),op=S.open.filter(p=>p.bot==k.id);
+ if(k.on&&k.stop>0&&[...op,...S.hist.filter(p=>p.bot==k.id&&p.closed>(k.at0||0))].reduce((v,p)=>v+p.pnl,0)<=-k.stop){news.push(k.c+': лимит убытка карточки, бот остановлен');return exit(k.id)}
+ // сторона: 0 лонг A/шорт B, 1 наоборот, 2 обе
+ const side=k.side||0,d=!s?-1:side!=1&&s[0]>=k.in?0:side!=0&&s[1]<=k.out?1:-1;
+ if(d<0||!k.on||(k.auto&&!(Date.now()-k.at<6e5))){delete sig[k.id];return}
+ if(sig[k.id]?.d!=d)sig[k.id]={d,t:Date.now()};
+ if(Date.now()-sig[k.id].t<(k.delay||0)*1000||Date.now()-(k.last||0)<(k.pause??5)*1000||op.length>=k.max||op.some(p=>(p.l==k.s)!=(d==1)))return;
+ await enter(k,false,d==1);
 }
 function chart(k){
  const d=(k.long?past[k.id]?.d:hist[k.id])||[];
@@ -346,35 +355,36 @@ function cards(){
  const sum=a=>a.reduce((x,p)=>x+p.pnl,0);
  return`<div class="btns"><button onclick="runAll(true)">Запустить все</button><button class="ghost" onclick="runAll(false)">Остановить все</button><button class="danger" onclick="exitAll()">Выход всех</button></div>`+(S.cards.map(k=>{
   const s=spreads(k),a=Q[k.l+k.c],b=Q[k.s+k.c],op=S.open.filter(p=>p.bot==k.id),done=S.hist.filter(p=>p.bot==k.id);
-  const qty=op.reduce((x,p)=>x+p.qty,0),avg=f=>qty?px(op.reduce((x,p)=>x+p[f]*p.qty,0)/qty):'—';
-  const uL=a?op.reduce((x,p)=>x+p.qty*(a.bid-p.le),0):0,uS=b?op.reduce((x,p)=>x+p.qty*(p.se-b.ask),0):0;
+  const tot=op.reduce((v,p)=>v+p.qty,0),pos=x=>op.reduce((v,p)=>v+(p.l==x?p.qty:-p.qty),0),avg=x=>tot?px(op.reduce((v,p)=>v+(p.l==x?p.le:p.se)*p.qty,0)/tot):'—';
+  const up=x=>{const q=Q[x+k.c];return q?op.reduce((v,p)=>v+p.qty*(p.l==x?q.bid-p.le:p.se-q.ask),0):0},uL=up(k.l),uS=up(k.s);
   const row=(t,f)=>`<tr><th>${t}</th><td>${f(k.l,a,true)}</td><td>${f(k.s,b,false)}</td></tr>`;
   const inf=x=>info[x+k.c]||{};
   const num=(t,i,lim,c)=>`<div class="${c}"><small>${t}</small><strong>${s?s[i].toFixed(2)+'%':'…'}</strong><small>порог ${+lim}%</small></div>`;
-  const inp=(n,t)=>`<label>${t}<input inputmode="decimal" value="${+k[n]}" onchange="setk(${+k.id},'${n}',this.value)"></label>`;
+  const inp=(n,t)=>`<label>${t}<input inputmode="${n=='in'||n=='out'?'text':'decimal'}" value="${+(k[n]??(n=='pause'?5:0))}" onchange="setk(${+k.id},'${n}',this.value)"></label>`;
   const btn=(f,t,c='ghost')=>`<button class="${c}" onclick="${f}(${+k.id})">${t}</button>`;
   return`<article class="card"><header><h2>${esc(k.c)}</h2><span class="tag ${k.on?'run':''}">${k.on?'Торгует':'Стоп'} ${usd(sum(op)+sum(done))}</span></header>
-<table><tr><th></th><td class="long">лонг ${N[k.l]}</td><td class="short">шорт ${N[k.s]}</td></tr>${row('Ask',(x,q)=>q?px(q.ask):'…')}${row('Bid',(x,q)=>q?px(q.bid):'…')}${row('Bid/Ask',(x,q)=>q?((q.ask/q.bid-1)*100).toFixed(2)+'%':'…')}${row('Фандинг',x=>inf(x).rate!=null?pc(inf(x).rate,4):'…')}${row('До выплаты',x=>until(inf(x).next))}${row('Объём 24ч',x=>money(inf(x).vol))}</table>
-<div class="nums">${num('Вход',0,k.in,'long')}${num('Выход',1,k.out,'short')}</div>
-<table>${row('Позиция',(x,q,L)=>qty?(L?'+':'−')+qty.toPrecision(4)+(q?' ('+(qty*(L?q.bid:q.ask)).toFixed(0)+'$)':''):'—')}${row('Цена входа',(x,q,L)=>avg(L?'le':'se'))}${row('uPnL',(x,q,L)=>usd(L?uL:uS))}${row('Баланс',x=>S.bal[x].toFixed(2)+'$')}</table>
-<p class="total">uPnL ${usd(uL+uS)}, при закрытии ${usd(a&&b?op.reduce((x,p)=>x+net(p,a.bid,b.ask),0):0)}</p>${chart(k)}
-<p class="meta">${k.auto?'Авто: '+esc(k.note||'анализирую…'):'Ручные пороги'}<br>Ордер ${+k.size}$, открыто ${op.length}/${+k.max}, стоп ${+k.sl}%</p>
+<table><tr><th></th><td class="long">A · ${N[k.l]}</td><td class="short">B · ${N[k.s]}</td></tr>${row('Ask',(x,q)=>q?px(q.ask):'…')}${row('Bid',(x,q)=>q?px(q.bid):'…')}${row('Bid/Ask',(x,q)=>q?((q.ask/q.bid-1)*100).toFixed(2)+'%':'…')}${row('Фандинг',x=>inf(x).rate!=null?pc(inf(x).rate,4):'…')}${row('До выплаты',x=>until(inf(x).next))}${row('Объём 24ч',x=>money(inf(x).vol))}</table>
+<div class="nums">${num('Верхний',0,k.in,'long')}${num('Нижний',1,k.out,'short')}</div>
+<table>${row('Позиция',(x,q)=>tot?(pos(x)>0?'+':'−')+Math.abs(pos(x)).toPrecision(4)+(q?' ('+(Math.abs(pos(x))*q.bid).toFixed(0)+'$)':''):'—')}${row('Цена входа',x=>avg(x))}${row('uPnL',x=>usd(up(x)))}${row('Баланс',x=>S.bal[x].toFixed(2)+'$')}</table>
+<p class="total">uPnL ${usd(uL+uS)}, при закрытии ${usd(op.reduce((v,p)=>{const x=Q[p.l+k.c],y=Q[p.s+k.c];return v+(x&&y?net(p,x.bid,y.ask):0)},0))}</p>${chart(k)}
+<p class="meta">${k.auto?'Авто: '+esc(k.note||'анализирую…'):'Ручные пороги'}<br>Ордер ${+k.size}$, открыто ${op.length}/${+k.max}, стоп ${+k.sl}%<br>Δ цикла ${(k.in-k.out).toFixed(2)}%, после комиссий ${(k.in-k.out-fees(k)).toFixed(2)}%<br>Задержка ${+k.delay||0} с, пауза ${+(k.pause??5)} с, глубина ×${+k.depth||0}, стоп карточки ${+k.stop||0}$</p>
 <div class="btns">${btn('toggle',k.on?'Остановить':'Запустить','')}${btn('force','Войти')}${btn('exit','Выйти','danger')}</div>
 <div class="btns">${btn('gear','Настройки')}${btn('zoom',k.long?'Живой':'4,5 ч')}${btn('mine','Сделки')}</div>
-<div class="btns">${btn('auto','Авто: '+(k.auto?'вкл':'выкл'))}${btn('invert','Инверс')}${btn('drop','Удалить')}</div>
-${edit[k.id]?`<div class="form">${inp('size','Ордер, $')}${inp('max','Макс. ордеров')}${inp('in','Вход, %')}${inp('out','Выход, %')}${inp('sl','Стоп, %')}</div>`:''}
+<div class="btns">${btn('auto','Авто: '+(k.auto?'вкл':'выкл'))}${btn('invert','Инверс')}${btn('setSide','Сторона: '+['лонг','шорт','оба'][k.side||0])}${btn('drop','Удалить')}</div>
+${edit[k.id]?`<div class="form">${inp('size','Ордер, $')}${inp('max','Макс. ордеров')}${inp('in','Вход, %')}${inp('out','Выход, %')}${inp('sl','Стоп, %')}${inp('delay','Задержка, с')}${inp('pause','Пауза, с')}${inp('depth','Глубина, ×')}${inp('stop','Стоп карточки, $')}</div>`:''}
 ${show[k.id]?done.slice(-5).reverse().map(p=>`<p class="meta">${new Date(p.closed).toLocaleTimeString()} ${esc(p.why)} ${usd(p.pnl)}</p>`).join('')||'<p class="meta">Закрытых сделок нет</p>':''}</article>`}).join('')||'<p class="empty">Выберите монету в «Спредах» и нажмите «Создать бота».</p>');
 }
-function toggle(id){const k=card(id);k.on=!k.on;save();draw()}
+function toggle(id){const k=card(id);k.on=!k.on;if(k.on)k.at0=Date.now();save();draw()}
+function setSide(id){const k=card(id);k.side=((k.side||0)+1)%3;save();draw()}
 function auto(id){const k=card(id);k.auto=!k.auto;k.at=0;k.note='';delete past[id];save();draw()}
 function gear(id){edit[id]=!edit[id];draw()}
 function mine(id){show[id]=!show[id];draw()}
 function zoom(id){const k=card(id);k.long=!k.long;draw()}
-function setk(id,n,v){const k=card(id),x=+v;if(!isFinite(x)||x<0)return;k[n]=x;if(n=='in'||n=='out')k.auto=false;save()}
+function setk(id,n,v){const k=card(id),x=+v;if(!isFinite(x)||(x<0&&n!='in'&&n!='out'))return;k[n]=x;if(n=='in'||n=='out')k.auto=false;save()}
 function invert(id){const k=card(id);if(S.open.some(p=>p.bot==id))return say('Сначала выйдите из позиции');[k.l,k.s]=[k.s,k.l];k.at=0;delete past[id];delete hist[id];save();draw()}
-function force(id){enter(card(id),true).then(draw).catch(e=>say(e.message))}
+function force(id){const k=card(id);enter(k,true,k.side==1).then(draw).catch(e=>say(e.message))}
 async function exit(id){card(id).on=false;save();for(const p of S.open.filter(p=>p.bot==id))await manual(p.id);draw()}
-function runAll(on){S.cards.forEach(k=>k.on=on);save();draw()}
+function runAll(on){S.cards.forEach(k=>{k.on=on;if(on)k.at0=Date.now()});save();draw()}
 async function exitAll(){for(const k of S.cards)await exit(k.id)}
 function drop(id){if(S.open.some(p=>p.bot==id))return say('Сначала «Выйти»');S.cards=S.cards.filter(k=>k.id!=id);save();draw()}
 function addCard(){
