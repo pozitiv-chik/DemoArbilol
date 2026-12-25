@@ -31,6 +31,7 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}th,td{text
 </main>
 <nav><button data-t="0" onclick="tab=0;draw()">Спреды</button><button data-t="2" onclick="tab=2;draw()">Боты</button><button data-t="3" onclick="tab=3;draw()">Автопилот</button><button data-t="1" onclick="tab=1;draw()">Сделки</button></nav>
 <script>
+const VER='25.12';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[1000,1000,1000,1000,1000],open:[],hist:[],id:1,cards:[]};
@@ -222,7 +223,7 @@ function deals(){
 }
 function draw(){
  if(document.activeElement?.matches('#list input'))return;
- $('top').innerHTML=`<div><small>Свободно на демо</small><b>${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small>${usd(S.open.reduce((a,p)=>a+p.pnl,0))}</div>`;
+ $('top').innerHTML=`<div><small>Свободно на демо · v${VER}</small><b>${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small>${usd(S.open.reduce((a,p)=>a+p.pnl,0))}</div>`;
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t==tab?'on':'');
  $('find').hidden=tab!=0;
  let h='';
@@ -532,5 +533,7 @@ every(10000,async()=>{if(S.ai.on&&Date.now()-aiAt>6e4)await analyzeAll()});
 // каждая биржа обновляет цены сама, медленная не задерживает остальные
 N.forEach((_,i)=>every(2000,async()=>{if(!S.off[i]&&[...W.values()].some(w=>(w.l==i||w.s==i)&&(seen&&tab==3||S.ai.on&&!w.why)))try{const m=await tickers(i);M[i]=m}catch(e){}}));
 every(1000,hunt);
+// новая версия на сайте: страница перезагружается сама (при каждом обновлении менять VER)
+every(300000,async()=>{const t=await(await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='([^']+)'/);if(m&&m[1]!=VER)location.reload()});
 pulse();if(!inApp)setInterval(()=>pulse(),1000);
 </script></html>
