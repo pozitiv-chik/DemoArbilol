@@ -16,12 +16,23 @@ button{flex:1;min-height:44px;border:0;border-radius:10px;padding:6px;background
 input,select{width:100%;margin-top:3px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}input[type=checkbox]{display:block;width:26px;height:26px}meter{width:100%}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--card);padding:8px 8px calc(8px + env(safe-area-inset-bottom))}nav button{background:transparent;color:var(--mut)}nav .on{background:var(--line);color:var(--text)}
 table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}th,td{text-align:right;padding:4px 0;border-bottom:1px solid var(--line)}th{text-align:left;color:var(--mut);font-weight:400}td.long{color:var(--long)}td.short{color:var(--short)}.total{text-align:center}
-.btns input{width:34%;flex:none}svg{display:block}</style>
+.btns input{width:34%;flex:none}svg{display:block}
+#msg{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:5;max-width:536px;margin:auto;padding:12px 14px;border-radius:12px;background:var(--text);color:#000;font-weight:600;animation:toast .3s}#msg:empty{display:none}
+button{transition:transform .1s}button:active{transform:scale(.94)}
+.chart{position:relative;margin-top:16px}.chart svg{overflow:visible;user-select:none}.chart .aim{touch-action:none}
+#hand{position:absolute;right:25%;top:45%;font-size:36px;pointer-events:none;animation:swipe 1.8s ease-in-out infinite}
+.dot{animation:beat 1.4s infinite}.new{animation:beat .5s 4}
+.live,.tag.run:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pos);margin-right:6px;animation:beat 1.4s infinite}
+.spin{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:turn .8s linear infinite}
+.in>*{animation:rise .35s both}.in .ln{stroke-dasharray:1;animation:line 1s ease-out both}
+.up,.dn{border-radius:6px;animation:up 1.2s}.dn{animation-name:dn}
+@keyframes toast{from{opacity:0;transform:translateY(20px)}}@keyframes swipe{50%{transform:translateY(-60px)}}@keyframes beat{50%{opacity:.25}}@keyframes turn{to{transform:rotate(1turn)}}@keyframes rise{from{opacity:0;transform:translateY(14px)}}@keyframes line{from{stroke-dashoffset:1}}@keyframes up{from{background:#2ee59d77}}@keyframes dn{from{background:#ff4d6a77}}
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}</style>
 <header id="top"></header>
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Фандинг</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button></nav>
 <script>
-const VER='26.5';
+const VER='27.0';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -188,10 +199,10 @@ async function manual(id){
 }
 function openAt(c,l,s){const o=calc(c,l,s);if(o?.day>0)open(o).catch(e=>say(e.message));else say('Ставки уже изменились')}
 const rate=(r,i)=>`<small>${pc(r,4)} за ${i}ч</small>`,side=v=>rate(v.r,v.iv)+`<small>выплата через ${until(v.n)}</small>`;
-const scanView=()=>`<p class="meta">${last?'Обновлено '+new Date(last).toLocaleTimeString():'Сканирую биржи…'}${bad.length?'. Нет данных: '+bad.join(', '):''}</p>`+(ops.slice(0,30).map(o=>`<article class="card"><header><h2>${esc(o.c)}</h2><b class="big pos">${pc(o.day)} в сутки</b></header>${legs(o.l,o.s,side(o.A)+crowd(o.l,o.c,o.A.r),side(o.B)+crowd(o.s,o.c,o.B.r))}<p class="meta">Расходы на вход и выход ${pc(o.cost)}, окупятся за ${o.pay.toFixed(0)} ч. Разница цен ${pc(o.basis)}, объёмы ${(o.A.v/1e6).toFixed(1)} / ${(o.B.v/1e6).toFixed(1)} млн $.</p><div class="btns"><button onclick="openAt('${o.c}',${o.l},${o.s})">Открыть демо</button>${cb(o)}</div></article>`).join('')||(last?'<p class="empty">Подходящих связок нет.</p>':''));
+const scanView=()=>`<p class="meta">${last?'<i class="live"></i>Обновлено '+new Date(last).toLocaleTimeString():'<i class="spin"></i>Сканирую биржи…'}${bad.length?'. Нет данных: '+bad.join(', '):''}</p>`+(ops.slice(0,30).map(o=>`<article class="card"><header><h2>${esc(o.c)}</h2><b class="big pos" data-k="o${o.c}">${pc(o.day)} в сутки</b></header>${legs(o.l,o.s,side(o.A)+crowd(o.l,o.c,o.A.r),side(o.B)+crowd(o.s,o.c,o.B.r))}<p class="meta">Расходы на вход и выход ${pc(o.cost)}, окупятся за ${o.pay.toFixed(0)} ч. Разница цен ${pc(o.basis)}, объёмы ${(o.A.v/1e6).toFixed(1)} / ${(o.B.v/1e6).toFixed(1)} млн $.</p><div class="btns"><button onclick="openAt('${o.c}',${o.l},${o.s})">Открыть демо</button>${cb(o)}</div></article>`).join('')||(last?'<p class="empty">Подходящих связок нет.</p>':''));
 function deals(){
  const a=done?S.hist.slice(-50).reverse():S.open;
- return stats()+`<div class="seg"><button class="${done?'':'on'}" onclick="done=false;draw()">Открытые ${S.open.length}</button><button class="${done?'on':''}" onclick="done=true;draw()">Закрытые ${S.hist.length}</button></div>`+(a.map(p=>`<article class="card"><header><h2>${esc(p.c)}</h2><span class="big">${usd(p.pnl)}</span></header>${legs(p.l,p.s,rate(p.lr,p.li),rate(p.sr,p.si))}<p class="meta">${+p.size}$ на ногу. Фандинг ${usd(p.fl+p.fs)}, цена и комиссии ${usd(p.pnl-p.fl-p.fs)}.<br>${p.why?esc(p.why)+', '+new Date(p.closed).toLocaleString():'Сейчас '+pc(p.day)+' в сутки'}</p>${p.why?'':`${marg(p)}<div class="btns">${cb(p)}<button class="danger" onclick="manual(${+p.id})">Закрыть сделку</button></div>`}</article>`).join('')||'<p class="empty">Здесь пока пусто.</p>');
+ return stats()+`<div class="seg"><button class="${done?'':'on'}" onclick="done=false;draw()">Открытые ${S.open.length}</button><button class="${done?'on':''}" onclick="done=true;draw()">Закрытые ${S.hist.length}</button></div>`+(a.map(p=>`<article class="card"><header><h2>${esc(p.c)}</h2><span class="big" data-k="d${p.id}">${usd(p.pnl)}</span></header>${legs(p.l,p.s,rate(p.lr,p.li),rate(p.sr,p.si))}<p class="meta">${+p.size}$ на ногу. Фандинг ${usd(p.fl+p.fs)}, цена и комиссии ${usd(p.pnl-p.fl-p.fs)}.<br>${p.why?esc(p.why)+', '+new Date(p.closed).toLocaleString():'Сейчас '+pc(p.day)+' в сутки'}</p>${p.why?'':`${marg(p)}<div class="btns">${cb(p)}<button class="danger" onclick="manual(${+p.id})">Закрыть сделку</button></div>`}</article>`).join('')||'<p class="empty">Здесь пока пусто.</p>');
 }
 const F={size:'Маржа на ногу, $',lev:'Плечо, x (1–20)',max:'Сделок сразу',min:'Мин. фандинг в сутки, %',pay:'Окупаемость не дольше, ч',vol:'Мин. объём 24ч, млн $',sim:'Похожие объёмы: меньший от большего, %',exit:'Выход, если в сутки меньше, %',sl:'Стоп, % от объёма',hold:'Держать не дольше, ч'};
 function setv(n,v){const x=+v;if(x>=0&&x<1e9){S.ai[n]=x;save()}}
@@ -263,21 +274,42 @@ async function loadHist(p){
  const miss=r.map((v,i)=>v.status=='rejected'&&N[i%2?p.s:p.l]+(i<2?' фандинг':' цены')+' ('+v.reason.message+')').filter(Boolean);
  EX[key(p)]={day,basis,legs,miss,at:t};
 }
-function chartOf(c,l,s){ch={c,l,s};delete draft.day;delete draft.basis;track();draw();loadHist(ch).then(draw).catch(e=>say(e.message));ratios(N.map((_,x)=>({c,l:x,s:x}))).then(draw);scrollTo(0,0)}
-// один график: фандинг обеих бирж, лонг зелёный, шорт красный
+function chartOf(c,l,s){ch={c,l,s};pick=null;delete draft.day;delete draft.basis;track();draw();loadHist(ch).then(draw).catch(e=>say(e.message));ratios(N.map((_,x)=>({c,l:x,s:x}))).then(draw);scrollTo(0,0)}
+// график: пальцем выбирается уровень уведомления
+const MODES={day:'Доход',basis:'Разница цен',legs:'Фандинг бирж'};
+let mode='day',pick=null,drag=false,sc={},fresh=0;
 function plot(){
- const k=key(ch),x=EX[k]?.legs||[],end=x.at(-1)?.[0]||0,h=x.concat((HS[k]||[]).filter(r=>r[0]>end&&r[3]!=null).map(r=>[r[0],r[3],r[4]]));
- if(h.length<2)return'<p class="empty">'+(EX[k]?'Биржи не отдали историю, график набирается: точка в минуту.':'Загружаю историю…')+'</p>';
- const all=[0,...h.flatMap(r=>[r[1],r[2]])],lo=Math.min(...all),hi=Math.max(...all),t0=h[0][0],span=h.at(-1)[0]-t0||1,y=v=>(116-(v-lo)/(hi-lo||1)*112).toFixed(1),[,u,v]=h.at(-1);
- const line=(i,col)=>`<polyline fill="none" stroke="${col}" stroke-width="2" points="${h.map(r=>((r[0]-t0)*300/span).toFixed(1)+','+y(r[i])).join(' ')}"/>`;
- return`<svg viewBox="0 0 300 120" width="100%"><line x1="0" x2="300" y1="${y(0)}" y2="${y(0)}" stroke="#555" stroke-dasharray="4"/>${line(1,'#2ee59d')}${line(2,'#ff4d6a')}</svg><p class="meta"><b class="pos">● ${N[ch.l]} (лонг): ${u.toFixed(3)}%</b><br><b class="neg">● ${N[ch.s]} (шорт): ${v.toFixed(3)}%</b><br>Разрыв, ваш доход: ${(v-u).toFixed(3)}% в сутки. Шкала от ${lo.toFixed(2)} до ${hi.toFixed(2)}%, с ${new Date(t0).toLocaleString()}</p>`;
+ const k=key(ch),two=mode=='legs',base=EX[k]?.[mode]||[],end=base.at(-1)?.[0]||0,o=calc(ch.c,ch.l,ch.s);
+ const h=base.concat((HS[k]||[]).filter(r=>r[0]>end&&r[3]!=null).map(r=>two?[r[0],r[3],r[4]]:[r[0],r[mode=='day'?1:2]]));
+ if(o&&!two)h.push([Date.now(),o[mode]*100]);
+ if(h.length<2)return'<p class="empty">'+(EX[k]?'Биржи не отдали историю, график набирается: точка в минуту.':'<i class="spin"></i>Загружаю историю…')+'</p><div id="ask"></div>';
+ const al=S.al.filter(a=>key(a)==k&&a.k==mode),all=[0,...h.flatMap(r=>r.slice(1)),...al.map(a=>a.v)],min=Math.min(...all),max=Math.max(...all),pad=(max-min||1)*.2,lo=min-pad,hi=max+pad,t0=h[0][0],span=h.at(-1)[0]-t0||1,y=v=>(200-(v-lo)/(hi-lo)*200).toFixed(1),[,u,v]=h.at(-1);
+ sc={lo,hi};
+ const line=(i,col)=>`<path class="ln" pathLength="1" fill="none" stroke="${col}" stroke-width="2" d="M${h.map(r=>((r[0]-t0)*292/span).toFixed(1)+' '+y(r[i])).join('L')}"/><circle class="dot" cx="292" cy="${y(h.at(-1)[i])}" r="5" fill="${col}"/>`;
+ const mark=(at,text,attr)=>`<g ${attr} transform="translate(0 ${at})"><line x2="300" stroke="#a97bff" stroke-width="2" stroke-dasharray="6 4"/><text x="4" y="-5" fill="#c9adff" font-size="12">${text}</text></g>`;
+ return`<div class="chart"><svg viewBox="0 0 300 200" width="100%" ${two?'':'class="aim" onpointerdown="aim(event,this,1)" onpointermove="aim(event,this)" onpointerup="drag=false" onpointercancel="drag=false"'}><line x2="300" y1="${y(0)}" y2="${y(0)}" stroke="#555" stroke-dasharray="3"/>${two?line(1,'#2ee59d')+line(2,'#ff4d6a'):line(1,'#f3f3f5')}${al.map(a=>mark(y(a.v),`🔔 ${a.up?'↑':'↓'} ${+a.v}%`,a.id==fresh?'class="new"':'')).join('')}${two?'':mark(0,'','id="pk" style="display:none"')}</svg>${two||S.tried?'':'<span id="hand">👆</span>'}</div><div id="ask"></div><p class="meta">${two?`<b class="pos">● ${N[ch.l]} (лонг): ${u.toFixed(3)}%</b><br><b class="neg">● ${N[ch.s]} (шорт): ${v.toFixed(3)}%</b><br>Разрыв, ваш доход: ${(v-u).toFixed(3)}% в сутки.`:`Сейчас <b>${u.toFixed(3)}%</b>.`} Шкала от ${lo.toFixed(2)} до ${hi.toFixed(2)}%, с ${new Date(t0).toLocaleString()}</p>`;
 }
+function aim(e,svg,start){
+ if(start){drag=true;svg.setPointerCapture(e.pointerId);S.tried=1;save();$('hand')?.remove()}
+ if(!drag)return;
+ const r=svg.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));
+ pick=+(sc.hi-f*(sc.hi-sc.lo)).toFixed(3);showPick();
+}
+function showPick(){
+ const g=$('pk'),box=$('ask');if(!box)return;
+ if(pick==null){if(g)g.style.display='none';box.innerHTML=`<p class="meta">${mode=='legs'?'Уведомление ставится на вкладках «Доход» и «Разница цен».':'👆 Коснитесь графика и ведите пальцем вверх или вниз, чтобы выбрать уровень уведомления.'}</p>`;return}
+ if(!g)return;
+ const o=calc(ch.c,ch.l,ch.s),up=!o||pick>=o[mode]*100,y=200-(pick-sc.lo)/(sc.hi-sc.lo)*200;
+ g.style.display='';g.setAttribute('transform',`translate(0 ${y})`);g.lastChild.textContent=`🔔 ${pick.toFixed(3)}%`;g.lastChild.setAttribute('y',y<18?15:-5);
+ box.innerHTML=`<p>Уведомлю, когда ${NAME[mode]} ${up?'поднимется':'опустится'} до <b>${pick.toFixed(3)}%</b></p><div class="btns"><button onclick="setPick(${up})">🔔 Поставить</button><button class="ghost" onclick="pick=null;showPick()">Отмена</button></div>`;
+}
+function setPick(up){if(pick==null)return;fresh=S.id++;S.al.push({id:fresh,...ch,k:mode,up,v:pick});pick=null;save();window.Notification?.requestPermission();navigator.vibrate?.(40);say('🔔 Уведомление поставлено');draw()}
 function addA(k,up){const v=num(k);if(!isFinite(v))return say('Введите уровень');S.al.push({id:S.id++,...ch,k,up,v});delete draft[k];save();window.Notification?.requestPermission();say('Уведомление добавлено');draw()}
 function delA(id){S.al=S.al.filter(a=>a.id!=id);save();draw()}
 const alertRow=(k,title)=>`<small>${title}</small><div class="btns">${input(k,'%')}<button onclick="addA('${k}',true)">🔔 Выше</button><button class="ghost" onclick="addA('${k}',false)">🔔 Ниже</button></div>`;
 function chartView(){
  const o=calc(ch.c,ch.l,ch.s),list=S.al.filter(a=>key(a)==key(ch)),miss=EX[key(ch)]?.miss||[];
- return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><article class="card"><b>Фандинг двух бирж, % в сутки</b>${plot()}<p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${alertRow('day','Уведомить о доходе, %')}${alertRow('basis','Уведомить о разнице цен, %')}${list.length?`<p class="meta">Стоят: ${list.map(a=>NAME[a.k]+(a.up?' выше ':' ниже ')+(+a.v)+'%').join('; ')}</p>`:''}</article>`+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
+ return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><article class="card"><div class="seg">${Object.entries(MODES).map(([m,t])=>`<button class="${m==mode?'on':''}" onclick="mode='${m}';pick=null;draw()">${t}</button>`).join('')}</div>${plot()}<p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('day','Или введите доход числом, %')}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
 }
 const alertView=()=>`<article class="card"><div class="form"><label>Новая связка с фандингом от, % в сутки (0 = выкл)<input inputmode="decimal" value="${+S.nf}" onchange="S.nf=+this.value||0;save()"></label></div></article>`+(S.al.map(a=>`<article class="card"><b>${esc(a.c)}: ${NAME[a.k]} ${a.up?'выше':'ниже'} ${+a.v}%</b><p class="meta">${N[a.l]} / ${N[a.s]}</p><div class="btns">${cb(a)}<button class="danger" onclick="delA(${+a.id})">Удалить</button></div></article>`).join('')||'<p class="empty">Нажмите «График» у связки, чтобы добавить уведомление по уровню.</p>');
 // перевес толпы: доля аккаунтов в лонге (публикуют не все биржи)
@@ -302,11 +334,17 @@ async function advise(){
  await ratios([...ops.slice(0,15),...(tip?[tip]:[])]);
 }
 const tipView=()=>tip?`<article class="card"><header><h2>Предлагаю: ${esc(tip.c)}</h2><b class="big pos">${pc(tip.day)} в сутки</b></header>${legs(tip.l,tip.s,crowd(tip.l,tip.c,tip.A.r),crowd(tip.s,tip.c,tip.B.r))}<p class="meta">За 3 дня в среднем ${tip.st.avg.toFixed(2)}% в сутки, в плюсе ${(tip.st.share*100).toFixed(0)}% времени. Расходы окупятся за ${tip.pay.toFixed(0)} ч.</p><div class="btns"><button onclick="openAt('${tip.c}',${tip.l},${tip.s})">Открыть демо</button>${cb(tip)}</div></article>`:`<article class="card"><b>Предложение</b><p class="meta">${tip===null?'Сейчас нет выгодной связки, где фандинг стабильно держался 3 дня.':'Проверяю историю лучших связок…'}</p></article>`;
+let view,since;const old={};
+const flash=()=>document.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k,t=e.textContent,w=old[k];old[k]=t;if(w!=null&&w!=t)e.classList.add(parseFloat(t)>parseFloat(w)?'up':'dn')});
 function draw(){
- if(document.activeElement?.matches('#list input'))return;
- $('top').innerHTML=`<div><small>Свободно на демо, v${VER}</small><b>${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small>${usd(S.open.reduce((a,p)=>a+p.pnl,0))}</div>`;
+ if(drag||document.activeElement?.matches('#list input'))return;
+ const now=[tab,ch&&key(ch),ch&&mode,ch&&!!EX[key(ch)],done].join();if(now!=view){view=now;since=Date.now()}
+ $('list').className=Date.now()-since<900?'in':'';
+ $('top').innerHTML=`<div><small>Свободно на демо, v${VER}</small><b data-k="bal">${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small><span data-k="pnl">${usd(S.open.reduce((a,p)=>a+p.pnl,0))}</span></div>`;
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t==tab?'on':'');
  $('list').innerHTML=ch?chartView():[()=>tipView()+scanView(),deals,botView,alertView][tab]();
+ if(ch)showPick();
+ flash();
 }
 every(30000,async()=>{await scan();if(!hold)draw();await advise();await auto();if(!hold)draw()});
 every(5000,async()=>{for(const p of[...S.open])try{await monitor(p)}catch(e){say(p.c+': '+e.message)}if(seen&&!hold)draw()});
