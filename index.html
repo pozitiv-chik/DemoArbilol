@@ -21,7 +21,7 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}th,td{text
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Фандинг</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button></nav>
 <script>
-const VER='26.2';
+const VER='26.3';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -200,7 +200,7 @@ const botView=()=>`<article class="card"><header><h2>Бот</h2><span class="tag
 const liqL=p=>p.le-(p.ml+p.fl-p.size*.01)/p.qty,liqS=p=>p.se+(p.ms+p.fs-p.size*.01)/p.qty,px=v=>+v.toPrecision(5);
 const input=(k,hint)=>`<input inputmode="decimal" placeholder="${hint}" value="${esc(draft[k]??'')}" oninput="draft['${k}']=this.value">`;
 const num=k=>parseFloat(String(draft[k]).replace(',','.'));
-function marg(p){p.ml??=p.size;p.ms??=p.size;return`<p class="meta">Маржа: лонг ${p.ml.toFixed(0)}$, шорт ${p.ms.toFixed(0)}$. Ликвидация: лонг ниже ${px(Math.max(0,liqL(p)))}, шорт выше ${px(liqS(p))}.</p><div class="btns">${input('m'+p.id,'Маржа, $')}<button class="ghost" onclick="addM(${+p.id},'l')">+ в лонг</button><button class="ghost" onclick="addM(${+p.id},'s')">+ в шорт</button></div>`}
+function marg(p){p.ml??=p.size;p.ms??=p.size;return`<p class="meta">Маржа: лонг ${p.ml.toFixed(0)}$, шорт ${p.ms.toFixed(0)}$. Ликвидация: лонг ниже ${px(Math.max(0,liqL(p)))}, шорт выше ${px(liqS(p))}.</p><div class="btns">${input('m'+p.id,'$')}<button class="ghost" onclick="addM(${+p.id},'l')">+ в лонг</button><button class="ghost" onclick="addM(${+p.id},'s')">+ в шорт</button></div>`}
 function addM(id,k){const p=S.open.find(v=>v.id==id),v=num('m'+id);if(!p||!(v>0)||S.bal[p[k]]<v)return say('Проверьте сумму и баланс биржи');S.bal[p[k]]-=v;p['m'+k]+=v;delete draft['m'+id];save();say('Маржа добавлена');draw()}
 // графики и уведомления: история [время, фандинг %/сутки, разница цен %]
 const key=p=>p.c+'|'+p.l+'|'+p.s,cb=p=>`<button class="ghost" onclick="chartOf('${p.c}',${p.l},${p.s})">График</button>`;
@@ -221,19 +221,61 @@ function track(){
  if(S.nf>0)for(const o of ops.slice(0,5))if(o.day*100>=S.nf&&now-(nfAt[o.c]||0)>6*H){nfAt[o.c]=now;news.push(`🔔 ${o.c}: фандинг ${pc(o.day)} в сутки, ${N[o.l]} / ${N[o.s]}`)}
  save();
 }
-function chartOf(c,l,s){ch={c,l,s};delete draft.day;delete draft.basis;track();draw();scrollTo(0,0)}
+// история за 3 дня прямо с бирж: ставки фандинга и часовые свечи (f — начало, t — конец)
+const EX={},AS='https://fapi.asterdex.com/fapi/v1/',ms=t=>t<1e11?t*1000:+t;
+const FH=[
+ y=>j(BN+'fundingRate?limit=100&symbol='+y),
+ y=>j(BY+'funding/history?category=linear&limit=100&symbol='+y).then(d=>d.result.list),
+ y=>j(OK+'public/funding-rate-history?limit=100&instId='+y).then(d=>d.data),
+ y=>j(BG+'history-fund-rate?productType=usdt-futures&pageSize=100&symbol='+y).then(d=>d.data),
+ y=>j(GT+'funding_rate?limit=100&contract='+y),
+ y=>j(MX+'funding_rate/history?page_size=100&symbol='+y).then(d=>d.data.resultList),
+ (y,f,t)=>j(KC+'contract/funding-rates?symbol='+y+'&from='+f+'&to='+t).then(d=>d.data),
+ (y,f)=>hl({type:'fundingHistory',coin:y,startTime:f}),
+ y=>j(AS+'fundingRate?limit=100&symbol='+y),
+ (y,f,t)=>j(DB+'get_funding_rate_history?instrument_name='+y+'&start_timestamp='+f+'&end_timestamp='+t).then(d=>d.result),
+ y=>j('https://futures.kraken.com/derivatives/api/v4/historicalfundingrates?symbol='+y).then(d=>d.rates)
+];
+const KL=[
+ y=>j(BN+'klines?interval=1h&limit=72&symbol='+y),
+ y=>j(BY+'kline?category=linear&interval=60&limit=72&symbol='+y).then(d=>d.result.list),
+ y=>j(OK+'market/candles?bar=1H&limit=72&instId='+y).then(d=>d.data),
+ y=>j(BG+'candles?productType=USDT-FUTURES&granularity=1H&limit=72&symbol='+y).then(d=>d.data),
+ y=>j(GT+'candlesticks?interval=1h&limit=72&contract='+y),
+ (y,f,t)=>j(MX+'kline/'+y+'?interval=Min60&start='+(f/1000|0)+'&end='+(t/1000|0)).then(d=>d.data),
+ (y,f,t)=>j(KC+'kline/query?granularity=60&symbol='+y+'&from='+f+'&to='+t).then(d=>d.data),
+ (y,f,t)=>hl({type:'candleSnapshot',req:{coin:y,interval:'1h',startTime:f,endTime:t}}),
+ y=>j(AS+'klines?interval=1h&limit=72&symbol='+y),
+ (y,f,t)=>j(DB+'get_tradingview_chart_data?resolution=60&instrument_name='+y+'&start_timestamp='+f+'&end_timestamp='+t).then(d=>d.result),
+ (y,f,t)=>j('https://futures.kraken.com/api/charts/v1/trade/'+y+'/1h?from='+(f/1000|0)+'&to='+(t/1000|0)).then(d=>d.candles)
+];
+const byTime=a=>a.sort((p,q)=>p[0]-q[0]);
+const fr=d=>byTime(d.map(o=>{const t=o.fundingRateTimestamp??o.fundingTime??o.settleTime??o.timepoint??o.timestamp??o.time??o.t;return[ms(isNaN(t)?Date.parse(t):+t),+(o.relativeFundingRate??o.interest_1h??o.fundingRate??o.r)]}));
+const kl=d=>byTime(Array.isArray(d)?d.map(k=>Array.isArray(k)?[ms(+k[0]),+k[4]]:[ms(k.t??k.time),+(k.c??k.close)]):(d.time||d.ticks).map((t,i)=>[ms(t),+d.close[i]]));
+// ставка за час в момент t: первая выплата после t, делённая на её интервал
+const perH=a=>t=>{const i=a.findIndex(r=>r[0]>=t);if(i<0)return null;const g=Math.abs(a[i][0]-a[i?i-1:1][0]);return !i&&a[0][0]-t>g?null:a[i][1]/Math.min(8,Math.max(1,Math.round(g/H)))};
+async function loadHist(p){
+ const t=Date.now(),f=t-3*864e5,sym=x=>x>4?E[x-5][2](p.c):p.c+SUF[x];
+ const r=await Promise.allSettled([...[p.l,p.s].map(async x=>fr(await FH[x](sym(x),f,t))),...[p.l,p.s].map(async x=>kl(await KL[x](sym(x),f,t)))]);
+ const[a,b,pa,pb]=r.map(v=>v.value||[]),day=[],basis=[];
+ if(a.length>1&&b.length>1){const A=perH(a),B=perH(b);for(let h=Math.ceil(f/H)*H;h<=t;h+=H){const u=A(h),v=B(h);if(u!=null&&v!=null)day.push([h,+((v-u)*2400).toFixed(4)])}}
+ const L=new Map(pa);for(const[h,y]of pb){const x=L.get(h);if(x&&h>=f)basis.push([h,+((y/x-1)*100).toFixed(4)])}
+ const miss=r.map((v,i)=>v.status=='rejected'&&N[i%2?p.s:p.l]+(i<2?' фандинг':' цены')+' ('+v.reason.message+')').filter(Boolean);
+ EX[key(p)]={day,basis,miss};
+}
+function chartOf(c,l,s){ch={c,l,s};delete draft.day;delete draft.basis;track();draw();loadHist(ch).then(draw).catch(e=>say(e.message));scrollTo(0,0)}
 function plot(k,i){
- const h=HS[key(ch)]||[],d=h.map(r=>r[i]);
- if(d.length<2)return'<p class="empty">График набирается: одна точка в минуту.</p>';
+ const x=EX[key(ch)]?.[k]||[],end=x.at(-1)?.[0]||0,h=x.concat((HS[key(ch)]||[]).filter(r=>r[0]>end).map(r=>[r[0],r[i]])),d=h.map(r=>r[1]),t0=h[0]?.[0],span=h.at(-1)?.[0]-t0||1;
+ if(d.length<2)return'<p class="empty">'+(EX[key(ch)]?'Биржи не отдали историю, график набирается: точка в минуту.':'Загружаю историю…')+'</p>';
  const al=S.al.filter(a=>a.k==k&&key(a)==key(ch)),all=[0,...d,...al.map(a=>a.v)],lo=Math.min(...all),hi=Math.max(...all),y=v=>(116-(v-lo)/(hi-lo||1)*112).toFixed(1);
  const line=(v,col)=>`<line x1="0" x2="300" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-dasharray="4"/>`;
- return`<svg viewBox="0 0 300 120" width="100%" onclick="pick(event,'${k}',${lo},${hi})">${line(0,'#667')}${al.map(a=>line(a.v,'#ffb703')).join('')}<polyline fill="none" stroke="#4cc9f0" stroke-width="1.5" points="${d.map((v,j)=>(j*300/(d.length-1)).toFixed(1)+','+y(v)).join(' ')}"/></svg><p class="meta">Сейчас ${d.at(-1)}%, мин. ${Math.min(...d)}%, макс. ${Math.max(...d)}%. С ${new Date(h[0][0]).toLocaleString()}</p>`;
+ return`<svg viewBox="0 0 300 120" width="100%" onclick="pick(event,'${k}',${lo},${hi})">${line(0,'#667')}${al.map(a=>line(a.v,'#ffb703')).join('')}<polyline fill="none" stroke="#4cc9f0" stroke-width="1.5" points="${d.map((v,j)=>((h[j][0]-t0)*300/span).toFixed(1)+','+y(v)).join(' ')}"/></svg><p class="meta">Сейчас ${d.at(-1)}%, мин. ${Math.min(...d)}%, макс. ${Math.max(...d)}%. С ${new Date(h[0][0]).toLocaleString()}</p>`;
 }
 function pick(e,k,lo,hi){const r=e.currentTarget.getBoundingClientRect(),y=(e.clientY-r.top)/r.height*120;draft[k]=(lo+(116-y)/112*(hi-lo)).toFixed(3);draw()}
 function addA(k,up){const v=num(k);if(!isFinite(v))return say('Коснитесь графика или введите уровень');S.al.push({id:S.id++,...ch,k,up,v});delete draft[k];save();window.Notification?.requestPermission();say('Уведомление добавлено');draw()}
 function delA(id){S.al=S.al.filter(a=>a.id!=id);save();draw()}
-const block=(k,i,title)=>`<article class="card"><b>${title}</b>${plot(k,i)}<div class="btns">${input(k,'Уровень, %')}<button onclick="addA('${k}',true)">🔔 Выше</button><button class="ghost" onclick="addA('${k}',false)">🔔 Ниже</button></div></article>`;
-const chartView=()=>`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p>`+block('day',1,'Фандинг, % в сутки')+block('basis',2,'Разница цен, %');
+const block=(k,i,title)=>`<article class="card"><b>${title}</b>${plot(k,i)}<div class="btns">${input(k,'%')}<button onclick="addA('${k}',true)">🔔 Выше</button><button class="ghost" onclick="addA('${k}',false)">🔔 Ниже</button></div></article>`;
+const chartView=()=>`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p>`+block('day',1,'Фандинг, % в сутки')+block('basis',2,'Разница цен, %')+(EX[key(ch)]?.miss.length?`<p class="meta">Нет истории: ${esc(EX[key(ch)].miss.join(', '))}</p>`:'');
 const alertView=()=>`<article class="card"><div class="form"><label>Новая связка с фандингом от, % в сутки (0 = выкл)<input inputmode="decimal" value="${+S.nf}" onchange="S.nf=+this.value||0;save()"></label></div></article>`+(S.al.map(a=>`<article class="card"><b>${esc(a.c)}: ${NAME[a.k]} ${a.up?'выше':'ниже'} ${+a.v}%</b><p class="meta">${N[a.l]} / ${N[a.s]}</p><div class="btns">${cb(a)}<button class="danger" onclick="delA(${+a.id})">Удалить</button></div></article>`).join('')||'<p class="empty">Нажмите «График» у связки, чтобы добавить уведомление по уровню.</p>');
 function draw(){
  if(document.activeElement?.matches('#list input'))return;
