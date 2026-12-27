@@ -36,18 +36,19 @@ button{transition:transform .1s}button:active{transform:scale(.94)}
 .bar{display:flex;gap:6px;margin-top:6px}.bar button{flex:none;min-height:36px;padding:0 10px;border:0;color:var(--mut)}
 .app{zoom:.82}
 @media(min-width:700px){main,#top{max-width:1200px;margin:auto}#list.grid,#list.two{display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}#list.two{grid-template-columns:3fr 2fr}#list>*{margin:0;min-width:0}#list>:not(.card),#list>.wide{grid-column:1/-1}nav{justify-content:center}nav button{flex:0 0 150px}}
-@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}</style>
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:16px}
+</style>
 <header id="top"></header>
 <main><div id="msg"></div><div id="list"></div></main>
-<nav><button data-t="0" onclick="ch=null;tab=0;draw()">Фандинг</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button></nav>
+<nav><button data-t="0" onclick="ch=null;tab=0;draw()">Фандинг</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='29.0';
+const VER='29.3';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
 try{S={...S,...JSON.parse(localStorage.fund)}}catch(e){}
 S.ai={on:false,size:100,max:3,min:.3,pay:24,vol:2,exit:.05,sl:2,hold:72,lev:1,sim:25,...S.ai};
-S.al??=[];S.black??={};S.hide??={};S.first??={};S.kind??='cross';S.spx??=-1;S.nf??=0;let ch=null,HS={};try{HS=JSON.parse(localStorage.fundH)}catch(e){}
+S.al??=[];S.black??={};S.hide??={};S.first??={};S.kind??='cross';S.spx??=-1;S.nf??=0;S.lq??=5;let ch=null,HS={};try{HS=JSON.parse(localStorage.fundH)}catch(e){}
 const nfAt={},draft={},NAME={day:'фандинг в сутки',basis:'разница цен'};
 const save=()=>{try{localStorage.fund=JSON.stringify(S)}catch(e){}};
 const $=i=>document.getElementById(i);let msgT,tab=0,done=false,hold=false,M=[],ops=[],bad=[],last=0;
@@ -176,8 +177,9 @@ function find(){
   else{const X=N.slice(0,SP).map((_,i)=>i).filter(i=>!S.off[i]&&big(i));for(const l of X)for(const s of X)if(l!=s)test(l,s,true)}
   if(best)out.push(best);
  }
- return out.sort((a,b)=>b.score-a.score);
+ return out.sort((a,b)=>spot&&((b.score>0)-(a.score>0)||lg(b)-lg(a))||b.score-a.score);
 }
+const lg=o=>LSV[o.s+o.c]?.v||.5; // доля лонгов на фьючерсной бирже
 const kindBar=()=>`<div><div class="seg">${[['cross','Между биржами'],['spot','Спот + фьючерс']].map(([k,t])=>`<button class="${S.kind==k?'on':''}" onclick="setKind('${k}',${S.spx})">${t}</button>`).join('')}</div>${S.kind=='spot'?`<div class="btns" style="flex-wrap:wrap">${['Все биржи',...N.slice(0,5)].map((n,i)=>`<button class="${S.spx==i-1?'':'ghost'}" style="flex:1 0 30%" onclick="setKind('spot',${i-1})">${n}</button>`).join('')}</div><p class="meta">Покупка на споте и шорт фьючерса на той же бирже. Доход идёт от фандинга по шорту.</p>`:''}</div>`;
 function setKind(k,x){S.kind=k;S.spx=x;tip=undefined;ops=find();save();draw();advise().then(draw)}
 // у MEXC интервал выплат отдаётся только по одной монете за запрос
@@ -224,7 +226,15 @@ async function monitor(p){
   if(v&&p[k+'t']-now>6e4){p[k+'r']=v.r;p[k+'i']=v.iv;if(v.n>now)p[k+'t']=v.n}
  }
  p.xl=a;p.xs=b;p.pnl=net(p,a,b);p.day=(p.sr/p.si-p.lr/p.li)*24;
- p.ml??=p.size;p.ms??=p.size;const why=a<=liqL(p)||b>=liqS(p)?'ликвидация':S.ai.sl>0&&p.pnl<=-p.size*S.ai.sl/100?'стоп':p.day<=0?'ставки перевернулись':p.got&&p.day*100<S.ai.exit?'фандинг иссяк':now-p.opened>S.ai.hold*H?'лимит времени':'';
+ p.ml??=p.size;p.ms??=p.size;p.warn='';
+ if(S.lq>0)for(const[n,x,L,v,e,g]of[['лонг',p.l,p.l<SP?liqL(p):0,a,p.le,1],['шорт',p.s,liqS(p),b,p.se,-1]]){
+  const d=g*(v-L)/v;
+  if(L>0&&d>0&&d<=Math.min(S.lq/100,Math.abs(e-L)/e/2)){
+   p.warn=`Скоро ликвидация: ${n} на ${N[x]}, осталось ${(d*100).toFixed(1)}% (цена ${pf(v)}, ликвидация ${pf(L)})`;
+   if(now-(p['w'+g]||0)>6e5){p['w'+g]=now;news.push(`⚠️ ${p.c}. ${p.warn}`);navigator.vibrate?.(300)}
+  }
+ }
+ const why=a<=liqL(p)||b>=liqS(p)?'ликвидация':S.ai.sl>0&&p.pnl<=-p.size*S.ai.sl/100?'стоп':p.day<=0?'ставки перевернулись':p.got&&p.day*100<S.ai.exit?'фандинг иссяк':now-p.opened>S.ai.hold*H?'лимит времени':'';
  if(why)close(p,a,b,why,now);else save();
 }
 async function manual(id){
@@ -264,7 +274,7 @@ const botView=()=>kindBar()+`<article class="card"><header><h2>Бот</h2><span 
 const liqL=p=>p.l>=SP?0:p.le-(p.ml+p.fl-p.size*.01)/p.qty,liqS=p=>p.se+(p.ms+p.fs-p.size*.01)/p.qty,px=v=>+v.toPrecision(5);
 const input=(k,hint)=>`<input inputmode="decimal" placeholder="${hint}" value="${esc(draft[k]??'')}" oninput="draft['${k}']=this.value">`;
 const num=k=>parseFloat(String(draft[k]).replace(',','.'));
-function marg(p){p.ml??=p.size;p.ms??=p.size;return`<p class="meta">${p.l>=SP?'Спот':'Маржа: лонг'} ${p.ml.toFixed(0)}$, ${p.l>=SP?'маржа шорта':'шорт'} ${p.ms.toFixed(0)}$. Ликвидация: ${p.l>=SP?'':'лонг ниже '+px(Math.max(0,liqL(p)))+', '}шорт выше ${px(liqS(p))}.</p><div class="btns">${input('m'+p.id,'$')}${p.l>=SP?'':`<button class="ghost" onclick="addM(${+p.id},'l')">+ в лонг</button>`}<button class="ghost" onclick="addM(${+p.id},'s')">+ в шорт</button></div>`}
+function marg(p){p.ml??=p.size;p.ms??=p.size;return(p.warn?`<p class="neg"><b>⚠️ ${esc(p.warn)}</b></p>`:'')+`<p class="meta">${p.l>=SP?'Спот':'Маржа: лонг'} ${p.ml.toFixed(0)}$, ${p.l>=SP?'маржа шорта':'шорт'} ${p.ms.toFixed(0)}$. Ликвидация: ${p.l>=SP?'':'лонг ниже '+px(Math.max(0,liqL(p)))+', '}шорт выше ${px(liqS(p))}.</p><div class="btns">${input('m'+p.id,'$')}${p.l>=SP?'':`<button class="ghost" onclick="addM(${+p.id},'l')">+ в лонг</button>`}<button class="ghost" onclick="addM(${+p.id},'s')">+ в шорт</button></div>`}
 function addM(id,k){const p=S.open.find(v=>v.id==id),v=num('m'+id);if(!p||!(v>0)||S.bal[acc(p[k])]<v)return say('Проверьте сумму и баланс биржи');S.bal[acc(p[k])]-=v;p['m'+k]+=v;delete draft['m'+id];save();say('Маржа добавлена');draw()}
 // графики и уведомления: история [время, фандинг %/сутки, разница цен %]
 const key=p=>p.c+'|'+p.l+'|'+p.s,cb=p=>`<button class="ghost" onclick="chartOf('${p.c}',${p.l},${p.s})">График</button>`;
@@ -369,9 +379,9 @@ function delA(id){S.al=S.al.filter(a=>a.id!=id);save();draw()}
 const alertRow=(k,title)=>`<small>${title}</small><div class="btns">${input(k,'%')}<button onclick="addA('${k}',true)">🔔 Выше</button><button class="ghost" onclick="addA('${k}',false)">🔔 Ниже</button></div>`;
 function chartView(){
  const o=calc(ch.c,ch.l,ch.s),list=S.al.filter(a=>key(a)==key(ch)),miss=EX[key(ch)]?.miss||[];
- return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><article class="card"><div class="seg">${Object.entries(MODES).map(([m,t])=>`<button class="${m==mode?'on':''}" onclick="mode='${m}';pick=null;draw()">${t}</button>`).join('')}</div>${plot()}<p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('day','Или введите доход числом, %')}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
+ return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><article class="card"><div class="seg">${Object.entries(MODES).map(([m,t])=>`<button class="${m==mode?'on':''}" onclick="mode='${m}';pick=null;draw()">${t}</button>`).join('')}</div>${plot()}<p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('day','Или введите доход числом, %')}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+allView()+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
 }
-const alertView=()=>`<article class="card"><div class="form"><label>Новая связка с фандингом от, % в сутки (0 = выкл)<input inputmode="decimal" value="${+S.nf}" onchange="S.nf=+this.value||0;save()"></label></div></article>`+(S.al.map(a=>`<article class="card"><b>${esc(a.c)}: ${NAME[a.k]} ${a.up?'выше':'ниже'} ${+a.v}%</b><p class="meta">${N[a.l]} / ${N[a.s]}</p><div class="btns">${cb(a)}<button class="danger" onclick="delA(${+a.id})">Удалить</button></div></article>`).join('')||'<p class="empty">Нажмите «График» у связки, чтобы добавить уведомление по уровню.</p>');
+const alertView=()=>`<article class="card"><div class="form"><label>Новая связка с фандингом от, % в сутки (0 = выкл)<input inputmode="decimal" value="${+S.nf}" onchange="S.nf=+this.value||0;save()"></label><label>Предупреждать, когда до ликвидации меньше, % цены (0 = выкл)<input inputmode="decimal" value="${+S.lq}" onchange="S.lq=+this.value||0;save()"></label></div></article>`+(S.al.map(a=>`<article class="card"><b>${esc(a.c)}: ${NAME[a.k]} ${a.up?'выше':'ниже'} ${+a.v}%</b><p class="meta">${N[a.l]} / ${N[a.s]}</p><div class="btns">${cb(a)}<button class="danger" onclick="delA(${+a.id})">Удалить</button></div></article>`).join('')||'<p class="empty">Нажмите «График» у связки, чтобы добавить уведомление по уровню.</p>');
 // перевес толпы: доля аккаунтов в лонге (публикуют не все биржи)
 const LS={
  0:s=>j('https://fapi.binance.com/futures/data/globalLongShortAccountRatio?period=1h&limit=1&symbol='+s).then(d=>+d[0].longAccount),
@@ -387,22 +397,100 @@ const across=c=>`<article class="card"><b>По биржам: ${esc(c)}</b>${N.sl
 let tip;
 const ok=o=>!o.st||o.st.share>=.6&&o.st.avg>0;
 async function advise(){
- const top=ops.filter(o=>!S.hide[o.c]).slice(0,6);
+ const spot=S.kind=='spot';
+ if(spot){await ratios([...ops].sort((a,b)=>b.score-a.score).slice(0,40));ops=find()}
+ const top=ops.filter(o=>!S.hide[o.c]&&(!spot||lg(o)>.5)).slice(0,spot?12:6);
  await Promise.allSettled(top.map(async o=>{if(!(Date.now()-EX[key(o)]?.at<9e5))await loadHist(o);const d=EX[key(o)].day;if(d.length>12)o.st={avg:d.reduce((a,r)=>a+r[1],0)/d.length,share:d.filter(r=>r[1]>0).length/d.length}}));
  const v=o=>Math.min(o.day*100,o.st.avg)*o.st.share-o.cost*100/3;
- tip=top.filter(o=>o.st&&ok(o)&&v(o)>0).sort((a,b)=>v(b)-v(a))[0]||null;
+ tip=top.filter(o=>o.st&&ok(o)&&v(o)>0).sort((a,b)=>spot&&lg(b)-lg(a)||v(b)-v(a))[0]||null;
  await ratios([...ops.slice(0,15),...(tip?[tip]:[])]);
 }
-const tipView=()=>tip?opp(tip,'Предлагаю: ',`<p class="meta">За 3 дня в среднем ${tip.st.avg.toFixed(2)}% в сутки, в плюсе ${(tip.st.share*100).toFixed(0)}% времени.</p>`):`<article class="card"><b>Предложение</b><p class="meta">${tip===null?'Сейчас нет выгодной связки, где фандинг стабильно держался 3 дня.':'Проверяю историю лучших связок…'}</p></article>`;
+const tipView=()=>tip?opp(tip,'Предлагаю: ',`<p class="meta">За 3 дня в среднем ${tip.st.avg.toFixed(2)}% в сутки, в плюсе ${(tip.st.share*100).toFixed(0)}% времени.</p>`):`<article class="card"><b>Предложение</b><p class="meta">${tip===null?'Сейчас нет выгодной связки, где фандинг стабильно держался 3 дня'+(S.kind=='spot'?' и лонгов больше, чем шортов':'')+'.':'Проверяю историю лучших связок…'}</p></article>`;
+// фандинг за всё время: страницами; fwd=1 — от начала вперёд, иначе от сегодня назад
+const W=30*864e5,ALL=[
+ [(y,c)=>j(BN+'fundingRate?limit=1000&symbol='+y+'&startTime='+c),1],
+ [(y,c)=>j(BY+'funding/history?category=linear&limit=200&symbol='+y+'&endTime='+c).then(d=>d.result.list)],
+ [(y,c)=>j(OK+'public/funding-rate-history?limit=100&instId='+y+'&after='+c).then(d=>d.data)],
+ [(y,c,n)=>j(BG+'history-fund-rate?productType=usdt-futures&pageSize=100&symbol='+y+'&pageNo='+n).then(d=>d.data)],
+ [(y,c)=>j(GT+'funding_rate?limit=1000&contract='+y+'&to='+(c/1000|0))],
+ [(y,c,n)=>j(MX+'funding_rate/history?page_size=1000&symbol='+y+'&page_num='+n).then(d=>d.data.resultList)],
+ [(y,c)=>FH[6](y,c-W,c)],
+ [(y,c)=>FH[7](y,c),1],
+ [(y,c)=>j(AS+'fundingRate?limit=1000&symbol='+y+'&startTime='+c),1],
+ [(y,c)=>FH[9](y,c-W,c)],
+ [y=>FH[10](y)]
+],HA={};
+let hx;
+const wait=t=>new Promise(r=>setTimeout(r,t));
+async function loadAll(c,x){
+ if(HA[x+c]?.busy)return;
+ const h=HA[x+c]={busy:true,rows:[],at:Date.now()},m=new Map,[f,fwd]=ALL[x],y=x>4?E[x-5][2](c):c+SUF[x];
+ let cur=fwd?1:Date.now();
+ try{
+  for(let n=1;n<=300;n++){
+   let a;for(let i=0;;i++)try{a=fr(await f(y,cur,n));break}catch(e){if(i>2)throw e;await wait(5000*(i+1))}
+   const was=m.size;a.forEach(([t,r])=>m.set(t,r));
+   if(m.size==was)break;
+   cur=fwd?a.at(-1)[0]+1:a[0][0]-1;h.rows=byTime([...m]);draw();await wait(250);
+  }
+ }catch(e){h.err=e.message}
+ h.busy=false;draw();
+}
+function showAll(x){hx=x;const h=HA[x+ch.c];if(!h||h.err||Date.now()-h.at>36e5)loadAll(ch.c,x);draw()}
+function allView(){
+ const c=ch.c,x=HA[hx+c]?hx:null,h=HA[x+c],day=t=>new Date(t).toLocaleDateString('ru-RU');
+ let body='<p class="meta">Выберите биржу.</p>';
+ if(h){
+  const a=h.rows;body=h.busy?`<p class="meta"><i class="spin"></i>Загружаю, выплат: ${a.length}</p>`:'';
+  if(h.err)body+=`<p class="meta">Загружено не всё (${esc(h.err)}). Нажмите на биржу ещё раз.</p>`;
+  if(a.length){
+   const mon={};let s=0,lo=0,hi=0,up=0;
+   const cum=a.map(([t,r])=>{s+=r;lo=Math.min(lo,s);hi=Math.max(hi,s);up+=r>0;const k=new Date(t).toISOString().slice(0,7);mon[k]=(mon[k]||0)+r;return[t,s]});
+   const t0=a[0][0],t1=a.at(-1)[0],Y=v=>(120-(v-lo)/(hi-lo||1)*120).toFixed(1),step=Math.ceil(a.length/600);
+   const pts=cum.filter((_,i)=>!(i%step)||i==a.length-1).map(([t,v])=>((t-t0)*300/(t1-t0||1)).toFixed(1)+' '+Y(v)).join('L');
+   body+=`<p>С ${day(t0)} по ${day(t1)}: всего <b>${pc(s,2)}</b>, в среднем ${pc(s/Math.max(1,(t1-t0)/864e5),4)} в сутки, в плюсе ${(up*100/a.length).toFixed(0)}% выплат из ${a.length}.</p><svg viewBox="0 -4 300 128" width="100%"><line x2="300" y1="${Y(0)}" y2="${Y(0)}" stroke="#555" stroke-dasharray="3"/><path fill="none" stroke="#2ee59d" stroke-width="1.5" d="M${pts}"/></svg><p class="meta">Накопленный фандинг и сумма по месяцам. Плюс получает шорт, минус получает лонг.</p>`+Object.entries(mon).reverse().map(([k,v])=>`<p class="meta">${k.slice(5)}.${k.slice(0,4)}: <b>${pc(v,3)}</b></p>`).join('');
+  }else if(!h.busy&&!h.err)body='<p class="meta">Биржа не отдала историю.</p>';
+ }
+ return`<article class="card"><b>Фандинг за всё время: ${esc(c)}</b><div class="btns" style="flex-wrap:wrap">${N.slice(0,SP).map((n,i)=>M[i]?.get(c)?`<button class="${i==x?'':'ghost'}" onclick="showAll(${i})">${n}</button>`:'').join('')}</div>${body}</article>`;
+}
+// МосБиржа (вечные фьючерсы, задержка 15 мин) против Форекс
+const FXP=[['EUR/USD','EURRUBF','USDRUBF',1,'EUR/USD'],['USD/CNY','USDRUBF','CNYRUBF',1,'USD/CNH'],['XAU/USD','GLDRUBF','USDRUBF',31.1034768,'XAU/USD']],FXH={};
+let FXR,FXE;
+async function fx(){
+ try{
+  const d=(await j('https://iss.moex.com/iss/engines/futures/markets/forts/securities.json?iss.meta=off&iss.only=marketdata&securities=USDRUBF,EURRUBF,CNYRUBF,GLDRUBF')).marketdata,
+  Q=idx(d.data.map(r=>Object.fromEntries(d.columns.map((c,i)=>[c,r[i]]))),'SECID');
+  FXR=(await Promise.all(FXP.map(async([n,a,b,k,s])=>{
+   const q=(await j('https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/'+s))[0].spreadProfilePrices[0],h=FXH[s]??=[],now=Date.now();
+   h.push([now,(q.bid+q.ask)/2]);while(h[0][0]<now-12e5)h.shift();
+   const old=h.findLast(r=>r[0]<=now-9e5),f=(old||h.at(-1))[1],v=Q[a]?.LAST*k/Q[b]?.LAST;
+   return{n,a,b,v,f,old,sa:Q[a]?.SWAPRATE,sb:Q[b]?.SWAPRATE};
+  }))).filter(o=>o.v>0&&isFinite(o.v));FXE='';
+ }catch(e){FXE=e.message}
+}
+every(15000,async()=>{await fx();if(tab==4&&!ch&&!hold)draw()});
+const moexView=()=>'<p class="meta">Вечные фьючерсы МосБиржи против Форекс. Бесплатные данные МосБиржи задержаны на 15 минут.</p>'+(FXE?`<p class="meta">Нет свежих данных: ${esc(FXE)}</p>`:'')+(FXR?FXR.map(o=>{const up=o.v>o.f;return`<article class="card"><b>${o.n}: разница ${pc(o.v/o.f-1,3)}</b><p>МосБиржа ${pf(o.v)}, Форекс ${pf(o.f)}</p><p class="meta">${up?'На МосБирже дороже: шорт':'На МосБирже дешевле: лонг'} ${o.a}, ${up?'лонг':'шорт'} ${o.b}, на Форекс ${up?'купить':'продать'} ${o.n}.<br>Фандинг (SwapRate), ₽: ${o.a} ${o.sa??'нет'}, ${o.b} ${o.sb??'нет'}<br>${o.old?'Форекс взят 15 минут назад, цены сопоставимы.':'Пока Форекс текущий, а МосБиржа отстаёт: подождите 15 минут.'}</p></article>`}).join(''):FXE?'':'<p class="empty"><i class="spin"></i>Загружаю…</p>');
+// демо-балансы бирж и переводы между ними
+const locked=i=>S.open.reduce((a,p)=>a+(acc(p.l)==i?+(p.ml??p.size):0)+(p.s==i?+(p.ms??p.size):0),0);
+const balView=()=>{
+ const opts=(k,def)=>N.slice(0,SP).map((n,x)=>`<option value="${x}" ${x==(draft[k]??def)?'selected':''}>${n}: ${S.bal[x].toFixed(0)}$</option>`).join('');
+ return`<article class="card"><header><h2>Перевод между биржами</h2></header><div class="form"><label>Откуда<select onchange="draft.tf=this.value">${opts('tf',0)}</select></label><label>Куда<select onchange="draft.tt=this.value">${opts('tt',1)}</select></label></div><div class="btns">${input('ta','Сумма, $')}<button onclick="move()">Перевести</button></div><p class="meta">Демо-деньги: перевод мгновенный и без комиссии. На настоящих биржах он занимает время и стоит денег.</p></article>`+N.slice(0,SP).map((n,i)=>`<article class="card"><b>${n}</b><p>Свободно ${S.bal[i].toFixed(2)}$</p><p class="meta">Маржа в сделках ${locked(i).toFixed(2)}$</p></article>`).join('');
+};
+function move(){
+ const f=+(draft.tf??0),t=+(draft.tt??1),v=num('ta');
+ if(f==t)return say('Выберите разные биржи');
+ if(!(v>0&&v<=S.bal[f]))return say(`На ${N[f]} свободно ${S.bal[f].toFixed(2)}$, проверьте сумму`);
+ S.bal[f]-=v;S.bal[t]+=v;delete draft.ta;save();document.activeElement?.blur();say(`Переведено ${v.toFixed(2)}$: ${N[f]} → ${N[t]}`);draw();
+}
 let view,since;const old={};
 const flash=()=>document.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k,t=e.textContent,w=old[k];old[k]=t;if(w!=null&&w!=t)e.classList.add(parseFloat(t)>parseFloat(w)?'up':'dn')});
 function draw(){
- if(drag||document.activeElement?.matches('#list input'))return;
+ if(drag||document.activeElement?.matches('#list input,#list select'))return;
  const now=[tab,ch&&key(ch),ch&&mode,ch&&!!EX[key(ch)],done,S.kind,S.spx].join();if(now!=view){view=now;since=Date.now()}
  $('list').className=(Date.now()-since<900?'in ':'')+(ch?'two':'grid');
- $('top').innerHTML=`<div><small>Свободно на демо, v${VER}</small><b data-k="bal">${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small><span data-k="pnl">${usd(S.open.reduce((a,p)=>a+p.pnl,0))}</span></div>`;
+ $('top').innerHTML=`<div onclick="ch=null;tab=5;draw()" style="cursor:pointer"><small>Свободно на демо, v${VER}. <u>Балансы бирж</u></small><b data-k="bal">${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small><span data-k="pnl">${usd(S.open.reduce((a,p)=>a+p.pnl,0))}</span></div>`;
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t==tab?'on':'');
- $('list').innerHTML=ch?chartView():[()=>kindBar()+bar()+tipView()+scanView(),deals,botView,alertView][tab]();
+ $('list').innerHTML=ch?chartView():[()=>kindBar()+bar()+tipView()+scanView(),deals,botView,alertView,moexView,balView][tab]();
  if(ch)showPick();
  flash();
 }
