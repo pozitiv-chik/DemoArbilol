@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ArbDemo</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
 <style>
-:root{--bg:#141d2b;--card:#1e2a3d;--line:#31415c;--text:#eef3fb;--mut:#94a6c2;--long:#4cc9f0;--short:#ffb454;--pos:#63e2a6;--neg:#ff7f87;color-scheme:dark}
+:root{--bg:#000;--card:#0d0d0f;--line:#27272c;--text:#f3f3f5;--mut:#8f8f99;--long:#2ee59d;--short:#ff4d6a;--pos:#2ee59d;--neg:#ff4d6a;--accent:#a97bff;color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding-bottom:90px}
 main{max-width:560px;margin:auto;padding:0 12px}h2{margin:0;font-size:20px}small,.meta,.empty{color:var(--mut);font-size:12px}.pos{color:var(--pos)}.neg{color:var(--neg)}
 #top{display:flex;justify-content:space-between;padding:14px 16px}#top div,.tiles div,.nums div,.leg{display:flex;flex-direction:column;gap:2px}#top b{font-size:22px}
@@ -11,8 +11,8 @@ main{max-width:560px;margin:auto;padding:0 12px}h2{margin:0;font-size:20px}small
 .leg{background:var(--bg);border-top:3px solid var(--long);border-radius:8px;padding:8px 10px}.leg.short{border-color:var(--short);align-items:flex-end}
 .tag{border:1px solid var(--line);border-radius:20px;padding:3px 10px;font-size:12px;color:var(--mut)}.tag.run{color:var(--pos);border-color:var(--pos)}
 .btns,.seg{display:flex;gap:6px;margin-top:10px}
-button{flex:1;min-height:44px;border:0;border-radius:10px;padding:6px;background:var(--long);color:#082033;font-family:inherit;font-size:14px;font-weight:600}
-.danger{background:var(--neg);color:#3a0a10}.ghost,.seg button{background:transparent;color:var(--text);border:1px solid var(--line)}header .ghost{flex:none;padding:0 12px}.seg .on{background:var(--line)}
+button{flex:1;min-height:44px;border:0;border-radius:10px;padding:6px;background:var(--accent);color:#000;font-family:inherit;font-size:14px;font-weight:600}
+.danger{background:var(--neg);color:#000}.ghost,.seg button{background:transparent;color:var(--text);border:1px solid var(--line)}header .ghost{flex:none;padding:0 12px}.seg .on{background:var(--line)}
 input,select{width:100%;margin-top:3px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}input[type=checkbox]{display:block;width:26px;height:26px}meter{width:100%}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--card);padding:8px 8px calc(8px + env(safe-area-inset-bottom))}nav button{background:transparent;color:var(--mut)}nav .on{background:var(--line);color:var(--text)}
 table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}th,td{text-align:right;padding:4px 0;border-bottom:1px solid var(--line)}th{text-align:left;color:var(--mut);font-weight:400}td.long{color:var(--long)}td.short{color:var(--short)}.total{text-align:center}
@@ -21,7 +21,7 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}th,td{text
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Фандинг</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button></nav>
 <script>
-const VER='26.4';
+const VER='26.5';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -56,7 +56,7 @@ like('Aster',.0004,'https://fapi.asterdex.com/fapi/v1/'),
 ];
 N.push(...E.map(e=>e[0]));FEE.push(...E.map(e=>e[1]));while(S.bal.length<N.length)S.bal.push(1000);
 function walk(x,a,qty){let left=qty,sum=0;for(const[p,q]of a){const t=Math.min(left,q);sum+=t*p;left-=t;if(left<=qty*1e-6)return sum/(qty-left)}throw Error('мало ликвидности на '+N[x])}
-const spark=(d,col='#4cc9f0')=>{if(!d||d.length<2)return'';const lo=Math.min(...d),hi=Math.max(...d);return`<svg viewBox="0 0 300 60" width="100%"><polyline fill="none" stroke="${col}" stroke-width="1.5" points="${d.map((v,i)=>(i*300/(d.length-1)).toFixed(1)+','+(58-(v-lo)/(hi-lo||1)*56).toFixed(1)).join(' ')}"/></svg>`};
+const spark=(d,col='#a97bff')=>{if(!d||d.length<2)return'';const lo=Math.min(...d),hi=Math.max(...d);return`<svg viewBox="0 0 300 60" width="100%"><polyline fill="none" stroke="${col}" stroke-width="1.5" points="${d.map((v,i)=>(i*300/(d.length-1)).toFixed(1)+','+(58-(v-lo)/(hi-lo||1)*56).toFixed(1)).join(' ')}"/></svg>`};
 async function mult(x,c){
  if(x!=2&&x!=4)return 1;
  return mults[x+c]??=x==2?+(await get(OK+'public/instruments?instType=SWAP&instId='+c+SUF[2])).data[0].ctVal:+(await get(GT+'contracts/'+c+SUF[4])).quanto_multiplier;
@@ -208,7 +208,7 @@ function track(){
  const now=Date.now();
  for(const p of[...ops.slice(0,30),...S.open,...S.al,...(ch?[ch]:[])]){
   const o=calc(p.c,p.l,p.s);if(!o)continue;const h=HS[key(p)]??=[];
-  if(!h.length||now-h.at(-1)[0]>55e3){h.push([now,+(o.day*100).toFixed(4),+(o.basis*100).toFixed(4)]);if(h.length>720)h.shift()}
+  if(!h.length||now-h.at(-1)[0]>55e3){h.push([now,+(o.day*100).toFixed(4),+(o.basis*100).toFixed(4),o.A.r/o.A.iv*2400,o.B.r/o.B.iv*2400]);if(h.length>720)h.shift()}
  }
  for(const k in HS)if(now-HS[k].at(-1)[0]>864e5)delete HS[k];
  try{localStorage.fundH=JSON.stringify(HS)}catch(e){}
@@ -257,25 +257,28 @@ const perH=a=>t=>{const i=a.findIndex(r=>r[0]>=t);if(i<0)return null;const g=Mat
 async function loadHist(p){
  const t=Date.now(),f=t-3*864e5,sym=x=>x>4?E[x-5][2](p.c):p.c+SUF[x];
  const r=await Promise.allSettled([...[p.l,p.s].map(async x=>fr(await FH[x](sym(x),f,t))),...[p.l,p.s].map(async x=>kl(await KL[x](sym(x),f,t)))]);
- const[a,b,pa,pb]=r.map(v=>v.value||[]),day=[],basis=[];
- if(a.length>1&&b.length>1){const A=perH(a),B=perH(b);for(let h=Math.ceil(f/H)*H;h<=t;h+=H){const u=A(h),v=B(h);if(u!=null&&v!=null)day.push([h,+((v-u)*2400).toFixed(4)])}}
+ const[a,b,pa,pb]=r.map(v=>v.value||[]),day=[],basis=[],legs=[];
+ if(a.length>1&&b.length>1){const A=perH(a),B=perH(b);for(let h=Math.ceil(f/H)*H;h<=t;h+=H){const u=A(h),v=B(h);if(u!=null&&v!=null)day.push([h,+((v-u)*2400).toFixed(4)]),legs.push([h,u*2400,v*2400])}}
  const L=new Map(pa);for(const[h,y]of pb){const x=L.get(h);if(x&&h>=f)basis.push([h,+((y/x-1)*100).toFixed(4)])}
  const miss=r.map((v,i)=>v.status=='rejected'&&N[i%2?p.s:p.l]+(i<2?' фандинг':' цены')+' ('+v.reason.message+')').filter(Boolean);
- EX[key(p)]={day,basis,miss,at:t};
+ EX[key(p)]={day,basis,legs,miss,at:t};
 }
 function chartOf(c,l,s){ch={c,l,s};delete draft.day;delete draft.basis;track();draw();loadHist(ch).then(draw).catch(e=>say(e.message));ratios(N.map((_,x)=>({c,l:x,s:x}))).then(draw);scrollTo(0,0)}
-function plot(k,i){
- const x=EX[key(ch)]?.[k]||[],end=x.at(-1)?.[0]||0,h=x.concat((HS[key(ch)]||[]).filter(r=>r[0]>end).map(r=>[r[0],r[i]])),d=h.map(r=>r[1]),t0=h[0]?.[0],span=h.at(-1)?.[0]-t0||1;
- if(d.length<2)return'<p class="empty">'+(EX[key(ch)]?'Биржи не отдали историю, график набирается: точка в минуту.':'Загружаю историю…')+'</p>';
- const al=S.al.filter(a=>a.k==k&&key(a)==key(ch)),all=[0,...d,...al.map(a=>a.v)],lo=Math.min(...all),hi=Math.max(...all),y=v=>(116-(v-lo)/(hi-lo||1)*112).toFixed(1);
- const line=(v,col)=>`<line x1="0" x2="300" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-dasharray="4"/>`;
- return`<svg viewBox="0 0 300 120" width="100%" onclick="pick(event,'${k}',${lo},${hi})">${line(0,'#667')}${al.map(a=>line(a.v,'#ffb703')).join('')}<polyline fill="none" stroke="#4cc9f0" stroke-width="1.5" points="${d.map((v,j)=>((h[j][0]-t0)*300/span).toFixed(1)+','+y(v)).join(' ')}"/></svg><p class="meta">Сейчас ${d.at(-1)}%, мин. ${Math.min(...d)}%, макс. ${Math.max(...d)}%. С ${new Date(h[0][0]).toLocaleString()}</p>`;
+// один график: фандинг обеих бирж, лонг зелёный, шорт красный
+function plot(){
+ const k=key(ch),x=EX[k]?.legs||[],end=x.at(-1)?.[0]||0,h=x.concat((HS[k]||[]).filter(r=>r[0]>end&&r[3]!=null).map(r=>[r[0],r[3],r[4]]));
+ if(h.length<2)return'<p class="empty">'+(EX[k]?'Биржи не отдали историю, график набирается: точка в минуту.':'Загружаю историю…')+'</p>';
+ const all=[0,...h.flatMap(r=>[r[1],r[2]])],lo=Math.min(...all),hi=Math.max(...all),t0=h[0][0],span=h.at(-1)[0]-t0||1,y=v=>(116-(v-lo)/(hi-lo||1)*112).toFixed(1),[,u,v]=h.at(-1);
+ const line=(i,col)=>`<polyline fill="none" stroke="${col}" stroke-width="2" points="${h.map(r=>((r[0]-t0)*300/span).toFixed(1)+','+y(r[i])).join(' ')}"/>`;
+ return`<svg viewBox="0 0 300 120" width="100%"><line x1="0" x2="300" y1="${y(0)}" y2="${y(0)}" stroke="#555" stroke-dasharray="4"/>${line(1,'#2ee59d')}${line(2,'#ff4d6a')}</svg><p class="meta"><b class="pos">● ${N[ch.l]} (лонг): ${u.toFixed(3)}%</b><br><b class="neg">● ${N[ch.s]} (шорт): ${v.toFixed(3)}%</b><br>Разрыв, ваш доход: ${(v-u).toFixed(3)}% в сутки. Шкала от ${lo.toFixed(2)} до ${hi.toFixed(2)}%, с ${new Date(t0).toLocaleString()}</p>`;
 }
-function pick(e,k,lo,hi){const r=e.currentTarget.getBoundingClientRect(),y=(e.clientY-r.top)/r.height*120;draft[k]=(lo+(116-y)/112*(hi-lo)).toFixed(3);draw()}
-function addA(k,up){const v=num(k);if(!isFinite(v))return say('Коснитесь графика или введите уровень');S.al.push({id:S.id++,...ch,k,up,v});delete draft[k];save();window.Notification?.requestPermission();say('Уведомление добавлено');draw()}
+function addA(k,up){const v=num(k);if(!isFinite(v))return say('Введите уровень');S.al.push({id:S.id++,...ch,k,up,v});delete draft[k];save();window.Notification?.requestPermission();say('Уведомление добавлено');draw()}
 function delA(id){S.al=S.al.filter(a=>a.id!=id);save();draw()}
-const block=(k,i,title)=>`<article class="card"><b>${title}</b>${plot(k,i)}<div class="btns">${input(k,'%')}<button onclick="addA('${k}',true)">🔔 Выше</button><button class="ghost" onclick="addA('${k}',false)">🔔 Ниже</button></div></article>`;
-const chartView=()=>`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p>`+block('day',1,'Фандинг, % в сутки')+block('basis',2,'Разница цен, %')+across(ch.c)+(EX[key(ch)]?.miss.length?`<p class="meta">Нет истории: ${esc(EX[key(ch)].miss.join(', '))}</p>`:'');
+const alertRow=(k,title)=>`<small>${title}</small><div class="btns">${input(k,'%')}<button onclick="addA('${k}',true)">🔔 Выше</button><button class="ghost" onclick="addA('${k}',false)">🔔 Ниже</button></div>`;
+function chartView(){
+ const o=calc(ch.c,ch.l,ch.s),list=S.al.filter(a=>key(a)==key(ch)),miss=EX[key(ch)]?.miss||[];
+ return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><article class="card"><b>Фандинг двух бирж, % в сутки</b>${plot()}<p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${alertRow('day','Уведомить о доходе, %')}${alertRow('basis','Уведомить о разнице цен, %')}${list.length?`<p class="meta">Стоят: ${list.map(a=>NAME[a.k]+(a.up?' выше ':' ниже ')+(+a.v)+'%').join('; ')}</p>`:''}</article>`+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
+}
 const alertView=()=>`<article class="card"><div class="form"><label>Новая связка с фандингом от, % в сутки (0 = выкл)<input inputmode="decimal" value="${+S.nf}" onchange="S.nf=+this.value||0;save()"></label></div></article>`+(S.al.map(a=>`<article class="card"><b>${esc(a.c)}: ${NAME[a.k]} ${a.up?'выше':'ниже'} ${+a.v}%</b><p class="meta">${N[a.l]} / ${N[a.s]}</p><div class="btns">${cb(a)}<button class="danger" onclick="delA(${+a.id})">Удалить</button></div></article>`).join('')||'<p class="empty">Нажмите «График» у связки, чтобы добавить уведомление по уровню.</p>');
 // перевес толпы: доля аккаунтов в лонге (публикуют не все биржи)
 const LS={
