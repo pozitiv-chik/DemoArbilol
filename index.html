@@ -37,12 +37,13 @@ button{transition:transform .1s}button:active{transform:scale(.94)}
 .app{zoom:.82}
 @media(min-width:700px){main,#top{max-width:1200px;margin:auto}#list.grid,#list.two{display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}#list.two{grid-template-columns:3fr 2fr}#list>*{margin:0;min-width:0}#list>:not(.card),#list>.wide{grid-column:1/-1}nav{justify-content:center}nav button{flex:0 0 150px}}
 @media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:16px}
+.lq{margin:8px 0;padding:10px;background:var(--bg);border-radius:8px}.lq p{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px}.lq p b{font-size:22px}.lq u{display:block;height:6px;border-radius:3px;background:var(--line);margin-bottom:6px}.lq i{display:block;height:6px;border-radius:3px;background:currentColor}.warn{color:#ffb84d}canvas{display:block;width:100%;height:340px;user-select:none;-webkit-user-select:none}
 </style>
 <header id="top"></header>
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Фандинг</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='29.3';
+const VER='30.0';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -256,7 +257,7 @@ function opp(o,head='',note=''){
 }
 function dealCard(p){
  const fa=p.size*FEE[p.l]*2,fb=p.size*FEE[p.s]*2,at=(a,b)=>pf(a)+(b?' → '+pf(b):'');
- return`<article class="card deal"><header><h2>${esc(p.c)}</h2><span class="tag ${p.why?'':'run'}">${p.why?'Закрыта':'Открыта'}</span></header>${block(true,p.l,p.c,+p.size,p.qty,at(p.le,p.xl),p.l>=SP?'нет, это спот':rate(p.lr,p.li),fa)}${block(false,p.s,p.c,+p.size,p.qty,at(p.se,p.xs),rate(p.sr,p.si),fb)}${total(fa+fb,'Прибыль',p.pnl,p.pnl/p.size,'d'+p.id)}<p class="meta">Фандинг ${usd(p.fl+p.fs)}, цена и комиссии ${usd(p.pnl-p.fl-p.fs)}. ${p.why?esc(p.why):'Сейчас '+pc(p.day)+' в сутки'}</p><p class="ago">🕘 ${p.why?'Закрыта':'Открыта'} <b>${ago(p.why?p.closed:p.opened)}</b></p>${p.why?'':`${marg(p)}<div class="btns">${cb(p)}<button class="danger" onclick="manual(${+p.id})">Закрыть сделку</button></div>`}</article>`;
+ return`<article class="card deal"><header><h2>${esc(p.c)}</h2><span class="tag ${p.why?'':'run'}">${p.why?'Закрыта':'Открыта'}</span></header>${p.why?'':liqView(p)}${block(true,p.l,p.c,+p.size,p.qty,at(p.le,p.xl),p.l>=SP?'нет, это спот':rate(p.lr,p.li),fa)}${block(false,p.s,p.c,+p.size,p.qty,at(p.se,p.xs),rate(p.sr,p.si),fb)}${total(fa+fb,'Прибыль',p.pnl,p.pnl/p.size,'d'+p.id)}<p class="meta">Фандинг ${usd(p.fl+p.fs)}, цена и комиссии ${usd(p.pnl-p.fl-p.fs)}. ${p.why?esc(p.why):'Сейчас '+pc(p.day)+' в сутки'}</p><p class="ago">🕘 ${p.why?'Закрыта':'Открыта'} <b>${ago(p.why?p.closed:p.opened)}</b></p>${p.why?'':`${marg(p)}<div class="btns">${cb(p)}<button class="danger" onclick="manual(${+p.id})">Закрыть сделку</button></div>`}</article>`;
 }
 let panel='';
 function drop(m,c){S[m][c]=1;if(tip?.c==c)tip=undefined;if(m=='black')ops=ops.filter(o=>o.c!=c);save();say(c+(m=='black'?': в чёрном списке, бот её не берёт':': скрыта из списка'));draw()}
@@ -265,7 +266,7 @@ const bar=()=>`<div class="bar">${[['black','⊗ Чёрный список'],['h
 const scanView=()=>`<p class="meta">${last?'<i class="live"></i>Обновлено '+new Date(last).toLocaleTimeString():'<i class="spin"></i>Сканирую биржи…'}${bad.length?'. Нет данных: '+bad.join(', '):''}</p>`+(ops.filter(o=>!S.hide[o.c]).slice(0,30).map(o=>opp(o)).join('')||(last?'<p class="empty">Подходящих связок нет.</p>':''));
 function deals(){
  const a=done?S.hist.slice(-50).reverse():S.open;
- return stats()+`<div class="seg"><button class="${done?'':'on'}" onclick="done=false;draw()">Открытые ${S.open.length}</button><button class="${done?'on':''}" onclick="done=true;draw()">Закрытые ${S.hist.length}</button></div>`+(a.map(dealCard).join('')||'<p class="empty">Здесь пока пусто.</p>');
+ return nearest()+stats()+`<div class="seg"><button class="${done?'':'on'}" onclick="done=false;draw()">Открытые ${S.open.length}</button><button class="${done?'on':''}" onclick="done=true;draw()">Закрытые ${S.hist.length}</button></div>`+(a.map(dealCard).join('')||'<p class="empty">Здесь пока пусто.</p>');
 }
 const F={size:'Маржа на ногу, $',lev:'Плечо, x (1–20)',max:'Сделок сразу',min:'Мин. фандинг в сутки, %',pay:'Окупаемость не дольше, ч',vol:'Мин. объём 24ч, млн $',sim:'Похожие объёмы: меньший от большего, %',exit:'Выход, если в сутки меньше, %',sl:'Стоп, % от объёма',hold:'Держать не дольше, ч'};
 function setv(n,v){const x=+v;if(x>=0&&x<1e9){S.ai[n]=x;save()}}
@@ -274,7 +275,7 @@ const botView=()=>kindBar()+`<article class="card"><header><h2>Бот</h2><span 
 const liqL=p=>p.l>=SP?0:p.le-(p.ml+p.fl-p.size*.01)/p.qty,liqS=p=>p.se+(p.ms+p.fs-p.size*.01)/p.qty,px=v=>+v.toPrecision(5);
 const input=(k,hint)=>`<input inputmode="decimal" placeholder="${hint}" value="${esc(draft[k]??'')}" oninput="draft['${k}']=this.value">`;
 const num=k=>parseFloat(String(draft[k]).replace(',','.'));
-function marg(p){p.ml??=p.size;p.ms??=p.size;return(p.warn?`<p class="neg"><b>⚠️ ${esc(p.warn)}</b></p>`:'')+`<p class="meta">${p.l>=SP?'Спот':'Маржа: лонг'} ${p.ml.toFixed(0)}$, ${p.l>=SP?'маржа шорта':'шорт'} ${p.ms.toFixed(0)}$. Ликвидация: ${p.l>=SP?'':'лонг ниже '+px(Math.max(0,liqL(p)))+', '}шорт выше ${px(liqS(p))}.</p><div class="btns">${input('m'+p.id,'$')}${p.l>=SP?'':`<button class="ghost" onclick="addM(${+p.id},'l')">+ в лонг</button>`}<button class="ghost" onclick="addM(${+p.id},'s')">+ в шорт</button></div>`}
+function marg(p){p.ml??=p.size;p.ms??=p.size;return(p.warn?`<p class="neg"><b>⚠️ ${esc(p.warn)}</b></p>`:'')+`<p class="meta">${p.l>=SP?'Спот':'Маржа: лонг'} ${p.ml.toFixed(0)}$, ${p.l>=SP?'маржа шорта':'шорт'} ${p.ms.toFixed(0)}$.</p><div class="btns">${input('m'+p.id,'$')}${p.l>=SP?'':`<button class="ghost" onclick="addM(${+p.id},'l')">+ в лонг</button>`}<button class="ghost" onclick="addM(${+p.id},'s')">+ в шорт</button></div>`}
 function addM(id,k){const p=S.open.find(v=>v.id==id),v=num('m'+id);if(!p||!(v>0)||S.bal[acc(p[k])]<v)return say('Проверьте сумму и баланс биржи');S.bal[acc(p[k])]-=v;p['m'+k]+=v;delete draft['m'+id];save();say('Маржа добавлена');draw()}
 // графики и уведомления: история [время, фандинг %/сутки, разница цен %]
 const key=p=>p.c+'|'+p.l+'|'+p.s,cb=p=>`<button class="ghost" onclick="chartOf('${p.c}',${p.l},${p.s})">График</button>`;
@@ -344,7 +345,7 @@ async function loadHist(p){
  const miss=r.map((v,i)=>v.status=='rejected'&&N[i%2?p.s:p.l]+(i<2?' фандинг':' цены')+' ('+v.reason.message+')').filter(Boolean);
  EX[key(p)]={day,basis,legs,miss,at:t};
 }
-function chartOf(c,l,s){ch={c,l,s};pick=null;delete draft.day;delete draft.basis;track();draw();loadHist(ch).then(draw).catch(e=>say(e.message));ratios(N.map((_,x)=>({c,l:x,s:x}))).then(draw);scrollTo(0,0)}
+function chartOf(c,l,s){ch={c,l,s};PC.leg=0;PC.off=0;PC.cross=null;pcLoad();pick=null;delete draft.day;delete draft.basis;track();draw();loadHist(ch).then(draw).catch(e=>say(e.message));ratios(N.map((_,x)=>({c,l:x,s:x}))).then(draw);scrollTo(0,0)}
 // график: пальцем выбирается уровень уведомления
 const MODES={day:'Доход',basis:'Разница цен',legs:'Фандинг бирж'};
 let mode='day',pick=null,drag=false,sc={},fresh=0;
@@ -379,7 +380,7 @@ function delA(id){S.al=S.al.filter(a=>a.id!=id);save();draw()}
 const alertRow=(k,title)=>`<small>${title}</small><div class="btns">${input(k,'%')}<button onclick="addA('${k}',true)">🔔 Выше</button><button class="ghost" onclick="addA('${k}',false)">🔔 Ниже</button></div>`;
 function chartView(){
  const o=calc(ch.c,ch.l,ch.s),list=S.al.filter(a=>key(a)==key(ch)),miss=EX[key(ch)]?.miss||[];
- return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><article class="card"><div class="seg">${Object.entries(MODES).map(([m,t])=>`<button class="${m==mode?'on':''}" onclick="mode='${m}';pick=null;draw()">${t}</button>`).join('')}</div>${plot()}<p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('day','Или введите доход числом, %')}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+allView()+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
+ return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><div id="pc"></div><article class="card"><div class="seg">${Object.entries(MODES).map(([m,t])=>`<button class="${m==mode?'on':''}" onclick="mode='${m}';pick=null;draw()">${t}</button>`).join('')}</div>${plot()}<p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('day','Или введите доход числом, %')}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+allView()+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
 }
 const alertView=()=>`<article class="card"><div class="form"><label>Новая связка с фандингом от, % в сутки (0 = выкл)<input inputmode="decimal" value="${+S.nf}" onchange="S.nf=+this.value||0;save()"></label><label>Предупреждать, когда до ликвидации меньше, % цены (0 = выкл)<input inputmode="decimal" value="${+S.lq}" onchange="S.lq=+this.value||0;save()"></label></div></article>`+(S.al.map(a=>`<article class="card"><b>${esc(a.c)}: ${NAME[a.k]} ${a.up?'выше':'ниже'} ${+a.v}%</b><p class="meta">${N[a.l]} / ${N[a.s]}</p><div class="btns">${cb(a)}<button class="danger" onclick="delA(${+a.id})">Удалить</button></div></article>`).join('')||'<p class="empty">Нажмите «График» у связки, чтобы добавить уведомление по уровню.</p>');
 // перевес толпы: доля аккаунтов в лонге (публикуют не все биржи)
@@ -482,6 +483,127 @@ function move(){
  if(!(v>0&&v<=S.bal[f]))return say(`На ${N[f]} свободно ${S.bal[f].toFixed(2)}$, проверьте сумму`);
  S.bal[f]-=v;S.bal[t]+=v;delete draft.ta;save();document.activeElement?.blur();say(`Переведено ${v.toFixed(2)}$: ${N[f]} → ${N[t]}`);draw();
 }
+// сколько осталось до ликвидации по каждой ноге
+const fp=v=>v>=1?+v.toPrecision(7):pf(v);
+function risk(p){p.ml??=p.size;p.ms??=p.size;
+ return[['Лонг',p.l,p.xl,p.le,p.l<SP?liqL(p):null,1],['Шорт',p.s,p.xs,p.se,liqS(p),-1]].map(([n,x,v,e,L,g])=>{
+  if(!(L>0))return{n,x,v,L,g};
+  const d=Math.max(0,g*(v-L)/v*100);
+  return{n,x,v,L,g,d,left:Math.max(0,g*(v-L)*p.qty),bar:Math.max(0,Math.min(1,(v-L)/(e-L))),k:d<Math.max(+S.lq||0,5)?'neg':d<20?'warn':'pos'};
+ });
+}
+const liqView=p=>risk(p).map(r=>`<div class="lq"><p><span>${r.n} ${N[r.x]}<br><small>до ликвидации</small></span><b class="${r.k||'pos'}">${r.d==null?'нет риска':r.d.toFixed(1)+'%'}</b></p>${r.d==null?`<small>${r.x>=SP?'Спот не ликвидируется.':'Маржа покрывает всё падение цены.'}</small>`:`<u><i class="${r.k}" style="width:${(r.bar*100).toFixed(0)}%"></i></u><small>Цена ${fp(r.v)}, ликвидация ${fp(r.L)}: если цена ${r.g>0?'упадёт':'вырастет'} на ${r.d.toFixed(1)}%. Запас ${r.left.toFixed(2)}$</small>`}</div>`).join('');
+function nearest(){let m;for(const p of S.open)for(const r of risk(p))if(r.d!=null&&(!m||r.d<m.d))m={...r,c:p.c};
+ return m?`<article class="card wide"><small>Ближе всего к ликвидации</small><p class="big">${esc(m.c)}, ${m.n.toLowerCase()} ${N[m.x]}: <b class="${m.k}">${m.d.toFixed(1)}%</b></p></article>`:''}
+// график цены: свечи и свои линии; точки хранятся как [время, цена]
+S.dr??={};
+const TF=[['5м',3e5],['15м',9e5],['1ч',H],['4ч',4*H],['1д',24*H]],IV=['5m','15m','1h','4h','1d'],IU=['5m','15m','1H','4H','1D'],IB=['5','15','60','240','D'];
+function candles(x,c,i){
+ const y=x>4&&x<SP?E[x-5][2](c):c+SUF[x],w=TF[i][1],t=Date.now(),f=t-200*w,q='&limit=200&symbol='+y,a=f/1000|0,b=t/1000|0,res=d=>d.result.list,dat=d=>d.data;
+ return[
+  ()=>j(BN+'klines?interval='+IV[i]+q),
+  ()=>j(BY+'kline?category=linear&interval='+IB[i]+q).then(res),
+  ()=>j(OK+'market/candles?bar='+IU[i]+'&limit=200&instId='+y).then(dat),
+  ()=>j(BG+'candles?productType=USDT-FUTURES&granularity='+IU[i]+q).then(dat),
+  ()=>j(GT+'candlesticks?interval='+IV[i]+'&limit=200&contract='+y),
+  ()=>j(MX+'kline/'+y+'?interval='+['Min5','Min15','Min60','Hour4','Day1'][i]+'&start='+a+'&end='+b).then(dat),
+  ()=>j(KC+'kline/query?granularity='+w/6e4+'&symbol='+y+'&from='+f+'&to='+t).then(dat),
+  ()=>hl({type:'candleSnapshot',req:{coin:y,interval:IV[i],startTime:f,endTime:t}}),
+  ()=>j(AS+'klines?interval='+IV[i]+q),
+  ()=>j(DB+'get_tradingview_chart_data?resolution='+['5','15','60','60','1D'][i]+'&instrument_name='+y+'&start_timestamp='+f+'&end_timestamp='+t).then(d=>d.result),
+  ()=>j('https://futures.kraken.com/api/charts/v1/trade/'+y+'/'+IV[i]+'?from='+a+'&to='+b).then(d=>d.candles),
+  ()=>j(SB+'klines?interval='+IV[i]+q),
+  ()=>j(BY+'kline?category=spot&interval='+IB[i]+q).then(res),
+  ()=>j(OK+'market/candles?bar='+IU[i]+'&limit=200&instId='+y).then(dat),
+  ()=>j(SBG+'candles?granularity='+['5min','15min','1h','4h','1day'][i]+q).then(dat),
+  ()=>j(SGT+'candlesticks?interval='+IV[i]+'&limit=200&currency_pair='+y).then(d=>d.map(k=>[k[0],k[5],k[3],k[4],k[2]]))
+ ][x]();
+}
+const ohlc=d=>byTime(Array.isArray(d)?d.map(k=>Array.isArray(k)?[ms(+k[0]),+k[1],+k[2],+k[3],+k[4]]:[ms(k.t??k.time),+(k.o??k.open),+(k.h??k.high),+(k.l??k.low),+(k.c??k.close)]):(d.time||d.ticks).map((t,i)=>[ms(t),+d.open[i],+d.high[i],+d.low[i],+d.close[i]]));
+const join=(a,w)=>[...a.reduce((m,[t,o,h,l,c])=>{const k=t-t%w,q=m.get(k);if(q){q[2]=Math.max(q[2],h);q[3]=Math.min(q[3],l);q[4]=c}else m.set(k,[k,o,h,l,c]);return m},new Map).values()];
+const PC={el:document.createElement('article'),data:[],tf:2,leg:0,bw:7,off:0,tool:'',pts:new Map};
+PC.el.className='card wide';
+PC.el.innerHTML='<div class="t"></div><p class="meta o"></p><canvas></canvas><div class="b"></div>';
+const pcq=s=>PC.el.querySelector(s),cv=pcq('canvas');
+function pcUI(){
+ if(!ch)return;
+ const b=(on,f,t)=>`<button class="${on?'on':''}" onclick="${f}">${t}</button>`;
+ pcq('.t').innerHTML=`<div class="seg">${b(!PC.leg,"pcSet('leg',0)",'Лонг: '+N[ch.l])}${b(PC.leg,"pcSet('leg',1)",'Шорт: '+N[ch.s])}</div><div class="seg">${TF.map(([t],i)=>b(i==PC.tf,`pcSet('tf',${i})`,t)).join('')}</div>`;
+ pcq('.b').innerHTML=`<div class="seg">${[['','✋ Двигать'],['l','╱ Прямая'],['h','― Уровень'],['f','✎ От руки']].map(([k,t])=>b(PC.tool==k,`pcSet('tool','${k}')`,t)).join('')}</div><div class="seg">${b(0,'pcUndo()','↶ Отменить')}${b(0,'pcClear()',PC.sure?'Точно стереть?':'Стереть всё')}</div>`;
+ cv.style.touchAction=PC.tool?'none':'pan-y';
+}
+function pcSet(k,v){PC[k]=v;PC.sure=false;if(k=='tool'){PC.cross=null;pcUI();paint()}else pcLoad()}
+function pcUndo(){S.dr[ch.c]?.pop();save();paint()}
+function pcClear(){if(PC.sure){delete S.dr[ch.c];save()}PC.sure=!PC.sure;pcUI();paint()}
+async function pcLoad(){
+ if(!ch)return;
+ const x=PC.leg?ch.s:ch.l,i=PC.tf,k=[ch.c,x,i].join();
+ if(PC.key!=k){PC.key=k;PC.data=[];PC.err='';PC.off=0;PC.cross=null}
+ pcUI();paint();
+ try{let a=ohlc(await candles(x,ch.c,i)).filter(r=>r[4]>0);if(x==9&&i==3)a=join(a,4*H);if(PC.key!=k)return;PC.data=a;PC.err=a.length?'':'Биржа не отдала свечи'}catch(e){if(PC.key!=k)return;PC.err='Нет цен: '+e.message}
+ if(!drag)paint();
+}
+every(10000,async()=>{if(ch&&!drag&&!hold)await pcLoad()});
+const stamp=t=>new Date(t).toLocaleString('ru-RU',PC.tf>3?{day:'2-digit',month:'2-digit'}:{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+function paint(){
+ const W=cv.clientWidth,T=340,R=devicePixelRatio||1;
+ if(!W||!ch)return;
+ cv.width=W*R;cv.height=T*R;
+ const g=cv.getContext('2d'),a=PC.data,info=pcq('.o');
+ g.scale(R,R);g.font='11px Manrope,sans-serif';
+ const line=(p,col,dash=[],wd=1)=>{g.beginPath();g.setLineDash(dash);g.strokeStyle=col;g.lineWidth=wd;p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke()},text=(s,x,y,col)=>{g.fillStyle=col;g.fillText(s,x,y)};
+ if(!a.length){info.textContent='';text(PC.err||'Загружаю цены…',8,20,'#8f8f99');return}
+ const w=W-72,h=T-18,tf=TF[PC.tf][1],right=a.at(-1)[0]+tf*(6-PC.off),X=t=>w-(right-t)/tf*PC.bw;
+ const vis=a.filter(r=>X(r[0])>=0&&X(r[0])<=w),vv=vis.length?vis:a,min=Math.min(...vv.map(r=>r[3])),max=Math.max(...vv.map(r=>r[2])),pad=(max-min||max*.01)*.08,lo=min-pad,hi=max+pad,Y=v=>(hi-v)/(hi-lo)*h;
+ PC.at=(x,y)=>[Math.round(right-(w-x)/PC.bw*tf),+(hi-y/h*(hi-lo)).toPrecision(8)];
+ const tag=(v,bg)=>{const y=Math.max(8,Math.min(h-8,Y(v)));g.fillStyle=bg;g.fillRect(w+1,y-8,71,16);text(fp(v),w+4,y+4,'#000')};
+ for(let i=1;i<6;i++){const y=i*h/6;line([[0,y],[w,y]],'#1c1c21');text(fp(PC.at(0,y)[1]),w+4,y+4,'#8f8f99')}
+ for(let i=0;i<3;i++)text(stamp(PC.at(i*w/3,0)[0]),i*w/3+2,T-5,'#8f8f99');
+ g.save();g.beginPath();g.rect(0,0,w,h);g.clip();
+ for(const[t,o,hh,l,c]of vis){const x=X(t),col=c>=o?'#2ee59d':'#ff4d6a';line([[x,Y(hh)],[x,Y(l)]],col);g.fillStyle=col;g.fillRect(x-PC.bw*.35,Y(Math.max(o,c)),PC.bw*.7,Math.max(1,Math.abs(Y(o)-Y(c))))}
+ const shapes=S.dr[ch.c]||[];
+ for(const s of shapes){
+  const q=s.p.map(([t,v])=>[X(t),Y(v)]);
+  if(s.t=='h')line([[0,q[0][1]],[w,q[0][1]]],'#ffb84d',[],1.5);
+  else line(q,s.t=='l'?'#a97bff':'#5cc8ff',[],2);
+  if(s.t=='l')q.forEach(([x,y],i)=>text(fp(s.p[i][1]),Math.max(2,Math.min(w-55,x+3)),y-4,'#c9adff'));
+ }
+ for(const p of S.open){
+  if(p.c!=ch.c)continue;const r=risk(p)[PC.leg];if(r.x!=(PC.leg?ch.s:ch.l))continue;
+  const e=PC.leg?p.se:p.le;line([[0,Y(e)],[w,Y(e)]],'#f3f3f5',[2,3]);text('вход '+fp(e),4,Y(e)-4,'#f3f3f5');
+  if(r.d!=null){const raw=Y(r.L),out=raw<0?' ↑':raw>h?' ↓':'',y=Math.max(14,Math.min(h-2,raw));if(!out)line([[0,y],[w,y]],'#ff4d6a',[6,4],1.5);text(`ликвидация ${fp(r.L)}, до неё ${r.d.toFixed(1)}%${out}`,4,y-4,'#ff4d6a')}
+ }
+ g.restore();
+ for(const s of shapes)if(s.t=='h')tag(s.p[0][1],'#ffb84d');
+ let k=a.at(-1);const col=k[4]>=k[1]?'#2ee59d':'#ff4d6a';
+ line([[0,Y(k[4])],[w,Y(k[4])]],col,[1,3]);tag(k[4],col);
+ if(PC.cross){const[x,y]=PC.cross,[t,v]=PC.at(x,y);line([[x,0],[x,h]],'#8f8f99',[3,3]);line([[0,y],[w,y]],'#8f8f99',[3,3]);tag(v,'#f3f3f5');k=a.reduce((b,r)=>Math.abs(r[0]-t)<Math.abs(b[0]-t)?r:b)}
+ info.innerHTML=`${stamp(k[0])}. Откр ${fp(k[1])}, макс ${fp(k[2])}, мин ${fp(k[3])}, <b>цена ${fp(k[4])}</b>`;
+}
+const ptr=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*cv.clientWidth,(e.clientY-r.top)/r.height*340]},gap=()=>{const[a,b]=[...PC.pts.values()];return Math.hypot(a[0]-b[0],a[1]-b[1])||1};
+cv.onpointerdown=e=>{
+ if(!PC.data.length)return;
+ drag=true;cv.setPointerCapture(e.pointerId);const p=ptr(e);PC.pts.set(e.pointerId,p);
+ if(PC.pts.size>1){if(PC.cur){S.dr[ch.c].pop();PC.cur=null}PC.from=null;PC.pinch=[gap(),PC.bw];return}
+ if(PC.tool){const q=PC.at(...p);PC.cur={t:PC.tool,p:PC.tool=='h'?[q]:[q,q]};(S.dr[ch.c]??=[]).push(PC.cur)}
+ else{PC.from=[p[0],PC.off];PC.cross=p}
+ paint();
+};
+cv.onpointermove=e=>{
+ if(!PC.pts.has(e.pointerId))return;
+ const p=ptr(e);PC.pts.set(e.pointerId,p);
+ if(PC.pts.size>1)PC.bw=Math.max(2,Math.min(30,PC.pinch[1]*gap()/PC.pinch[0]));
+ else if(PC.cur){const q=PC.at(...p);if(PC.cur.t=='f')PC.cur.p.push(q);else PC.cur.p[PC.cur.p.length-1]=q}
+ else if(PC.from){PC.off=Math.max(-20,Math.min(PC.data.length-5,PC.from[1]+(p[0]-PC.from[0])/PC.bw));PC.cross=p}
+ paint();
+};
+cv.onpointerup=cv.onpointercancel=e=>{
+ PC.pts.delete(e.pointerId);PC.from=null;
+ if(PC.pts.size)return;
+ const s=PC.cur;if(s&&s.t!='h'&&s.p.at(-1)===s.p[0])S.dr[ch.c].pop();
+ PC.cur=null;drag=false;save();paint();
+};
+cv.onwheel=e=>{e.preventDefault();PC.bw=Math.max(2,Math.min(30,PC.bw*(e.deltaY<0?1.15:.87)));paint()};
 let view,since;const old={};
 const flash=()=>document.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k,t=e.textContent,w=old[k];old[k]=t;if(w!=null&&w!=t)e.classList.add(parseFloat(t)>parseFloat(w)?'up':'dn')});
 function draw(){
@@ -491,7 +613,7 @@ function draw(){
  $('top').innerHTML=`<div onclick="ch=null;tab=5;draw()" style="cursor:pointer"><small>Свободно на демо, v${VER}. <u>Балансы бирж</u></small><b data-k="bal">${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small><span data-k="pnl">${usd(S.open.reduce((a,p)=>a+p.pnl,0))}</span></div>`;
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t==tab?'on':'');
  $('list').innerHTML=ch?chartView():[()=>kindBar()+bar()+tipView()+scanView(),deals,botView,alertView,moexView,balView][tab]();
- if(ch)showPick();
+ if(ch){$('pc').replaceWith(PC.el);showPick();pcUI();paint()}
  flash();
 }
 every(30000,async()=>{await scan();if(!hold)draw();await advise();await auto();if(!hold)draw()});
