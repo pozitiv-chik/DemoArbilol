@@ -45,7 +45,7 @@ button{transition:transform .1s}button:active{transform:scale(.94)}
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Спреды</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='40.0';
+const VER='40.1';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -214,6 +214,7 @@ async function open(o,auto){
   S.bal[acc(l)]-=ml+size*FEE[l];S.bal[s]-=m+size*FEE[s];
   S.open.push({id:S.id++,c,l,s,size,ml,ms:m,qty,le,se,xl:le,xs:se,opened:Date.now(),pnl:0,fl:0,fs:0,got:0,lr:o.A.r,li:o.A.iv,lt:l>=SP?0:o.A.n,sr:o.B.r,si:o.B.iv,st:o.B.n,day:o.day,tp:o.norm??0});
   save();news.push(`${c}: открыта сделка, спред ${pc(o.basis,3)}`);
+  if(ch?.c==c&&SV.data.length>1)svFill();
  }finally{opening.delete(c)}
  draw();
 }
@@ -241,7 +242,7 @@ async function monitor(p){
    if(now-(p['w'+g]||0)>6e5){p['w'+g]=now;news.push(`⚠️ ${p.c}. ${p.warn}`);navigator.vibrate?.(300)}
   }
  }
- const why=a<=liqL(p)||b>=liqS(p)?'ликвидация':S.ai.sl>0&&p.pnl<=-p.size*S.ai.sl/100?'стоп':p.se/p.le-1>(p.tp??0)&&b/a-1<=(p.tp??0)?'спред вернулся к норме':now-p.opened>S.ai.hold*H?'лимит времени':'';
+ const why=a<=liqL(p)||b>=liqS(p)?'ликвидация':p.stop!=null&&(b/a-1)*100>=p.stop?'стоп по спреду':S.ai.sl>0&&p.pnl<=-p.size*S.ai.sl/100?'стоп':p.se/p.le-1>(p.tp??0)&&b/a-1<=(p.tp??0)?'спред вернулся к норме':now-p.opened>S.ai.hold*H?'лимит времени':'';
  if(why)close(p,a,b,why,now);else save();
 }
 async function manual(id){
@@ -638,7 +639,7 @@ addEventListener('pagehide',keepPos);document.addEventListener('visibilitychange
 const MTF=[['10м',6e5,'5m',10,3],['1ч',H,'1h',60,10],['4ч',4*H,'4h',60,35],['1д',24*H,'1d',24,365]];
 const SV={el:document.createElement('article'),pair:0,tf:{m:1,c:2},data:[]};
 SV.el.className='card wide';
-SV.el.innerHTML='<div class="tk" style="white-space:nowrap;overflow-x:auto;font-size:12px"></div><div class="t"></div><p class="meta o"></p><canvas style="height:340px;touch-action:pan-y"></canvas><div class="btns al"><button onclick="alAdd()">🔔 Сигнал на «Выход, спред»</button><button onclick="alClr()">Убрать сигналы</button></div><div class="pn"></div><div class="btns hb"><button onclick="exHist()">История прошлых экспираций</button></div><div class="hx"></div><p><b>Калькулятор спреда</b></p><div class="k">'+[['v','Объём ноги, $'],['a','Вход, спред %'],['b','Выход, спред %'],['f','Комиссии всего, %'],['d','Фандинг/своп в день, % (+ вам)'],['n','Дней'],['s','Перекос ног, %'],['m','Движение цены, %']].map(([k,t])=>`<label>${t}<input data-k="${k}" inputmode="${'abdsm'.includes(k)?'text':'decimal'}"></label>`).join('')+'</div><p class="r"></p><div class="g"></div><select class="side"><option value="0">Сторона сделки: по спреду</option><option value="1">Шорт МосБиржи, лонг Форекс</option><option value="-1">Лонг МосБиржи, шорт Форекс</option></select><div class="seg"><button class="go on">Открыть демо-сделку</button><button class="add">Записать в журнал</button></div><div class="jr"></div>';
+SV.el.innerHTML='<div class="tk" style="white-space:nowrap;overflow-x:auto;font-size:12px"></div><div class="t"></div><p class="meta o"></p><canvas style="height:340px;touch-action:pan-y"></canvas><div class="btns al"><button onclick="alAdd()">🔔 Сигнал на «Выход, спред»</button><button onclick="alClr()">Убрать сигналы</button></div><div class="pn"></div><div class="btns hb"><button onclick="exHist()">История прошлых экспираций</button></div><div class="hx"></div><p><b>Калькулятор спреда</b></p><div class="k">'+[['v','Объём ноги, $'],['a','Вход, спред %'],['b','Выход, спред %'],['f','Комиссии всего, %'],['d','Фандинг/своп в день, % (+ вам)'],['n','Дней'],['s','Перекос ног, %'],['m','Движение цены, %']].map(([k,t])=>`<label>${t}<input data-k="${k}" inputmode="${'abdsm'.includes(k)?'text':'decimal'}"></label>`).join('')+'</div><div class="st"><label>Стоп: закрыть сделку, если спред станет не меньше, %<input class="sti" inputmode="text"></label><div class="btns"><button onclick="stSet()">Поставить стоп</button><button class="ghost" onclick="stDel()">Убрать стоп</button></div><p class="meta stm"></p></div><p class="r"></p><div class="g"></div><select class="side"><option value="0">Сторона сделки: по спреду</option><option value="1">Шорт МосБиржи, лонг Форекс</option><option value="-1">Лонг МосБиржи, шорт Форекс</option></select><div class="seg"><button class="go on">Открыть демо-сделку</button><button class="add">Записать в журнал</button></div><div class="jr"></div>';
 const svq=x=>SV.el.querySelector(x),val=k=>+svq(`[data-k=${k}]`).value||0,put=(k,v)=>svq(`[data-k=${k}]`).value=v,isMx=()=>tab==4&&!ch;
 for(const[k,v]of Object.entries({v:1000,a:0,b:0,f:.05,d:0,n:1,s:0,m:0}))put(k,v);
 const byKey=(a,w)=>new Map(a.map(([t,c])=>[Math.floor(t/w),c]));
@@ -765,17 +766,35 @@ async function exHist(){
   try{const a=await series(['',code,'',1,p[4]],864e5,'1d',24,500),end=a.at(-1),r=a.findLast(x=>x[0]<=end[0]-left)||a[0];return`<p>${code}: <b>${r[1].toFixed(3)}%</b> (${stamp(r[0]).split(',')[0]}), в конце ${end[1].toFixed(3)}%</p>`}catch(e){return`<p>${code}: нет данных</p>`}}));
  if(FXP[SV.pair]==p)el.innerHTML='<p class="meta">Спред прошлых контрактов за столько же дней до экспирации:</p>'+rows.join('');
 }
+const myp=()=>!isMx()&&ch?S.open.find(p=>p.c==ch.c&&p.l==ch.l&&p.s==ch.s):null;
+function svStop(){
+ const e=svq('.st'),p=myp(),i=svq('.sti'),id=p?String(p.id):'';
+ e.style.display=isMx()?'none':'';
+ if(i.dataset.id!==id){i.dataset.id=id;i.value=p?.stop??''}
+ svq('.stm').textContent=!p?'Стоп ставится на открытую сделку по этой связке.':`Вход по спреду ${((p.se/p.le-1)*100).toFixed(3)}%. `+(p.stop==null?'Стоп не стоит.':`Стоп стоит на ${p.stop}%.`);
+}
+function stSet(){
+ const p=myp(),t=svq('.sti').value.trim(),v=+t;
+ if(!p)return say('Сначала откройте сделку по этой связке');
+ if(!t||!isFinite(v))return say('Введите спред стопа числом');
+ const now=(p.xs/p.xl-1)*100;
+ if(v<=now)return say(`Стоп должен быть выше текущего спреда ${now.toFixed(3)}%`);
+ p.stop=v;save();svStop();say(`Стоп ${p.c}: ${v}%`);
+}
+function stDel(){const p=myp();if(!p)return;delete p.stop;save();svq('.sti').value='';svStop()}
 function svFill(){
  const a=SV.data.at(-1)[1];let f=.05,d=0;
  if(!isMx()){f=2*(FEE[ch.l]+FEE[ch.s])*100;try{d=calc(ch.c,ch.l,ch.s).day*100*(a>=SV.avg?1:-1)}catch(e){}}
- put('a',a.toFixed(3));put('b',SV.avg.toFixed(3));put('f',+f.toFixed(3));put('d',+(d||0).toFixed(3));
+ const p=myp();
+ put('a',(p?(p.se/p.le-1)*100:a).toFixed(3));put('b',SV.avg.toFixed(3));
+ if(p){put('v',+p.size.toFixed(2));put('n',Math.max(1,Math.ceil((Date.now()-p.opened)/864e5)));try{d=calc(ch.c,ch.l,ch.s).day*100}catch(e){}}put('f',+f.toFixed(3));put('d',+(d||0).toFixed(3));
  if(!val('v'))put('v',1000);if(!val('n'))put('n',1);
  svCalc();
 }
 function svCalc(){
  if(!isMx()&&!ch)return;
- svPanels();
- const v=val('v'),a=val('a'),b=val('b'),f=val('f'),d=val('d'),n=val('n'),dir=(isMx()&&+svq('.side').value)||(a>=(SV.avg||0)?1:-1),sm=val('s')*val('m')/100,pnl=x=>v*(dir*(a-x-sm)-f+d*n)/100,r=pnl(b);
+ svStop();svPanels();
+ const v=val('v'),a=val('a'),b=val('b'),f=val('f'),d=val('d'),n=val('n'),dir=myp()?1:(isMx()&&+svq('.side').value)||(a>=(SV.avg||0)?1:-1),sm=val('s')*val('m')/100,pnl=x=>v*(dir*(a-x-sm)-f+d*n)/100,r=pnl(b);
  const[sh,lg_]=isMx()?['МосБиржа','Форекс']:[N[ch.s],N[ch.l]];
  SV.res={a,b,pnl:r};
  svq('.r').innerHTML=`Шорт ${dir>0?sh:lg_}, лонг ${dir>0?lg_:sh}. Результат <b class="${r<0?'neg':'pos'}">${r.toFixed(2)}$</b>, безубыток при спреде выхода ${(a-sm+dir*(d*n-f)).toFixed(3)}%`;
