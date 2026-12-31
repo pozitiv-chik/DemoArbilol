@@ -45,7 +45,7 @@ button{transition:transform .1s}button:active{transform:scale(.94)}
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Спреды</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='40.2';
+const VER='40.3';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -671,7 +671,7 @@ async function series([,A,B,k,s],W,iv,mi,days){
 async function svLoad(){
  const m=isMx();if(!m&&!ch)return;
  const i=SV.tf[m?'m':'c'],key=m?'m'+SV.pair+i:[ch.c,ch.l,ch.s,i].join();
- if(SV.key!=key){SV.key=key;SV.data=SVC[key]||[];SV.err='';SV.x=null;SV.fill=true;put('a',0);put('b',0);svq('.side').value=0;svq('.r').textContent='';svq('.g').innerHTML='';SV.res=null;SV.obErr='';svq('.hx').innerHTML=''}
+ if(SV.key!=key){SV.key=key;SV.data=SVC[key]||[];SV.mk=null;SV.err='';SV.x=null;SV.fill=true;put('a',0);put('b',0);svq('.side').value=0;svq('.r').textContent='';svq('.g').innerHTML='';SV.res=null;SV.obErr='';svq('.hx').innerHTML=''}
  const p=myp();
  if(SV.fill&&p){put('a',((p.se/p.le-1)*100).toFixed(3));put('v',+p.size.toFixed(2))}
  svUI();svPaint();svJr();svCalc();
@@ -687,7 +687,7 @@ async function svLoad(){
   SV.data=SVC[key]=a.sort((p,q)=>p[0]-q[0]);SV.err=a.length>1?'':'Нет общих свечей (рынок закрыт?)';
  }catch(e){if(SV.key!=key)return;SV.err='Нет данных: '+e.message}
  svPaint();
- if(SV.data.length>1&&SV.fill){SV.fill=false;svFill()}
+ if(SV.data.length>1&&(SV.fill||!isMx())){SV.fill=false;svFill()}
 }
 function alAdd(){const k=FXP[SV.pair][0],v=val('b');(S.al??=[]).push({k,v});save();say(`Сигнал: ${k}, спред ${v}%`);svPaint()}
 function alClr(){S.al=(S.al||[]).filter(x=>x.k!=FXP[SV.pair][0]);save();svPaint()}
@@ -789,8 +789,11 @@ function svFill(){
  const a=SV.data.at(-1)[1];let f=.05,d=0;
  if(!isMx()){f=2*(FEE[ch.l]+FEE[ch.s])*100;try{d=calc(ch.c,ch.l,ch.s).day*100*(a>=SV.avg?1:-1)}catch(e){}}
  const p=myp();
- put('a',(p?(p.se/p.le-1)*100:a).toFixed(3));put('b',SV.avg.toFixed(3));
- if(p){put('v',+p.size.toFixed(2));put('n',Math.max(1,Math.ceil((Date.now()-p.opened)/864e5)));try{d=calc(ch.c,ch.l,ch.s).day*100}catch(e){}}put('f',+f.toFixed(3));put('d',+(d||0).toFixed(3));
+ const mk=isMx()?'m'+SV.pair:[ch.c,ch.l,ch.s].join();
+ if(SV.mk!==mk){SV.mk=mk;SV.man=new Set}
+ const set=(k,v)=>{if(!SV.man.has(k)&&document.activeElement!==svq(`[data-k=${k}]`))put(k,v)};
+ set('a',(p?(p.se/p.le-1)*100:a).toFixed(3));set('b',(p?a:SV.avg).toFixed(3));
+ if(p){set('v',+p.size.toFixed(2));set('n',Math.max(1,Math.ceil((Date.now()-p.opened)/864e5)));try{d=calc(ch.c,ch.l,ch.s).day*100}catch(e){}}set('f',+f.toFixed(3));set('d',+(d||0).toFixed(3));
  if(!val('v'))put('v',1000);if(!val('n'))put('n',1);
  svCalc();
 }
@@ -810,7 +813,7 @@ function svJr(){
 }
 function svDel(i){S.jr.splice(i,1);save();svJr()}
 svq('.go').onclick=mxOpen;svq('.side').onchange=svCalc;
-svq('.k').oninput=svCalc;
+svq('.k').oninput=e=>{const k=e.target.dataset.k;(SV.man??=new Set)[e.target.value?'add':'delete'](k);svCalc()};
 svq('.add').onclick=()=>{if(!SV.res)return;(S.jr??=[]).unshift({n:isMx()?FXP[SV.pair][0]:ch.c,t:Date.now(),...SV.res});save();svJr()};
 const svc=svq('canvas');svc.onpointerdown=svc.onpointermove=e=>{const r=svc.getBoundingClientRect();SV.x=(e.clientX-r.left)/r.width*svc.clientWidth;svPaint()};
 every(2000,async()=>{if(ch&&!hold)await svLoad()});
