@@ -45,7 +45,7 @@ button{transition:transform .1s}button:active{transform:scale(.94)}
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Фандинг</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='32.0';
+const VER='33.0';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -271,7 +271,7 @@ const bar=()=>`<div class="bar">${[['black','⊗ Чёрный список'],['h
 const scanView=()=>`<p class="meta">${last?'<i class="live"></i>Обновлено '+new Date(last).toLocaleTimeString():'<i class="spin"></i>Сканирую биржи…'}${bad.length?'. Нет данных: '+bad.join(', '):''}</p>`+(ops.filter(o=>!S.hide[o.c]).slice(0,30).map(o=>opp(o)).join('')||(last?`<p class="empty">Нет связок со спредом до ${S.ai.spr}%. Увеличьте «Макс. спред» на вкладке «Бот».</p>`:''));
 function deals(){
  const a=done?S.hist.slice(-50).reverse():S.open;
- return nearest()+stats()+`<div class="seg"><button class="${done?'':'on'}" onclick="done=false;draw()">Открытые ${S.open.length}</button><button class="${done?'on':''}" onclick="done=true;draw()">Закрытые ${S.hist.length}</button></div>`+(a.map(dealCard).join('')||'<p class="empty">Здесь пока пусто.</p>');
+ return nearest()+stats()+`<div class="seg"><button class="${done?'':'on'}" onclick="done=false;draw()">Открытые ${S.open.length+S.mx.length}</button><button class="${done?'on':''}" onclick="done=true;draw()">Закрытые ${S.hist.length+S.mh.length}</button></div>`+(mxList(done)+a.map(dealCard).join('')||'<p class="empty">Здесь пока пусто.</p>');
 }
 const F={size:'Маржа на ногу, $',lev:'Плечо, x (1–20)',max:'Сделок сразу',min:'Мин. фандинг в сутки, %',spr:'Макс. спред, %',pay:'Окупаемость не дольше, ч',vol:'Мин. объём 24ч, млн $',sim:'Похожие объёмы: меньший от большего, %',exit:'Выход, если в сутки меньше, %',sl:'Стоп, % от объёма',hold:'Держать не дольше, ч'};
 function setv(n,v){const x=+v;if(x>=0&&x<1e9){S.ai[n]=x;save();ops=find()}}
@@ -478,7 +478,7 @@ async function fx(){
  SERR=ROWS.length?'':errs[0]||'Свечей пока нет';
 }
 every(120000,async()=>{await fx();if(tab==4&&!ch&&!hold)draw()});
-const moexView=()=>'<div id="sv"></div><article class="card wide"><b>Все связки: кто сильнее вышел из канала</b>'+(ROWS?.length?ROWS.map(r=>`<button class="scr" onclick="svSet('pair',${r.i});scrollTo(0,0)"><span>${r.n}<small>${Math.abs(r.z)>2?(r.z>0?'шорт МосБиржи, лонг Форекс':'лонг МосБиржи, шорт Форекс'):''}</small></span><span>${r.v.toFixed(2)}%</span><b class="${Math.abs(r.z)>2?'warn':''}">${r.z.toFixed(1)}σ</b></button>`).join(''):`<p class="meta">${esc(SERR||'Считаю связки…')}</p>`)+'<p class="meta">Часовые свечи. МосБиржа с задержкой 15 минут.</p></article>'+calView();
+const moexView=()=>'<div id="sv"></div>'+mxBox()+'<article class="card wide"><b>Все связки: кто сильнее вышел из канала</b>'+(ROWS?.length?ROWS.map(r=>`<button class="scr" onclick="svSet('pair',${r.i});scrollTo(0,0)"><span>${r.n}<small>${Math.abs(r.z)>2?(r.z>0?'шорт МосБиржи, лонг Форекс':'лонг МосБиржи, шорт Форекс'):''}</small></span><span>${r.v.toFixed(2)}%</span><b class="${Math.abs(r.z)>2?'warn':''}">${r.z.toFixed(1)}σ</b></button>`).join(''):`<p class="meta">${esc(SERR||'Считаю связки…')}</p>`)+'<p class="meta">Часовые свечи. МосБиржа с задержкой 15 минут.</p></article>'+calView();
 // демо-балансы бирж и переводы между ними
 const locked=i=>S.open.reduce((a,p)=>a+(acc(p.l)==i?+(p.ml??p.size):0)+(p.s==i?+(p.ms??p.size):0),0);
 const balView=()=>{
@@ -636,7 +636,7 @@ addEventListener('pagehide',keepPos);document.addEventListener('visibilitychange
 const MTF=[['10м',6e5,'5m',10,3],['1ч',H,'1h',60,10],['4ч',4*H,'4h',60,35],['1д',24*H,'1d',24,365]];
 const SV={el:document.createElement('article'),pair:0,tf:{m:1,c:2},data:[]};
 SV.el.className='card wide';
-SV.el.innerHTML='<div class="t"></div><p class="meta o"></p><canvas style="height:220px;touch-action:pan-y"></canvas><p><b>Калькулятор спреда</b></p><div class="k">'+[['v','Объём ноги, $'],['a','Вход, спред %'],['b','Выход, спред %'],['f','Комиссии всего, %'],['d','Фандинг/своп в день, % (+ вам)'],['n','Дней']].map(([k,t])=>`<label>${t}<input data-k="${k}" inputmode="${'abd'.includes(k)?'text':'decimal'}"></label>`).join('')+'</div><p class="r"></p><div class="g"></div><div class="seg"><button class="add">Записать в журнал</button></div><div class="jr"></div>';
+SV.el.innerHTML='<div class="t"></div><p class="meta o"></p><canvas style="height:220px;touch-action:pan-y"></canvas><p><b>Калькулятор спреда</b></p><div class="k">'+[['v','Объём ноги, $'],['a','Вход, спред %'],['b','Выход, спред %'],['f','Комиссии всего, %'],['d','Фандинг/своп в день, % (+ вам)'],['n','Дней']].map(([k,t])=>`<label>${t}<input data-k="${k}" inputmode="${'abd'.includes(k)?'text':'decimal'}"></label>`).join('')+'</div><p class="r"></p><div class="g"></div><div class="seg"><button class="go on">Открыть демо-сделку</button><button class="add">Записать в журнал</button></div><div class="jr"></div>';
 const svq=x=>SV.el.querySelector(x),val=k=>+svq(`[data-k=${k}]`).value||0,put=(k,v)=>svq(`[data-k=${k}]`).value=v,isMx=()=>tab==4&&!ch;
 for(const[k,v]of Object.entries({v:1000,a:0,b:0,f:.05,d:0,n:1}))put(k,v);
 const byKey=(a,w)=>new Map(a.map(([t,c])=>[Math.floor(t/w),c]));
@@ -684,6 +684,7 @@ async function svLoad(){
  if(SV.data.length>1&&SV.fill){SV.fill=false;svFill()}
 }
 function svUI(){
+ svq('.go').style.display=isMx()?'':'none';
  const m=isMx(),b=(on,f,t)=>`<button class="${on?'on':''}" onclick="${f}">${t}</button>`;
  svq('.t').innerHTML=`<b>Спред ${m?FXP[SV.pair][0]+': МосБиржа к Форексу':esc(ch.c)+': '+N[ch.s]+' к '+N[ch.l]}</b>`+(m?`<select onchange="this.blur();svSet('pair',+this.value)">${FXP.map((p,i)=>`<option value="${i}" ${i==SV.pair?'selected':''}>${p[0]}</option>`).join('')}</select>`:'')+`<div class="seg">${(m?MTF:TF).map(([t],i)=>b(i==SV.tf[m?'m':'c'],`svSet('tf',${i})`,t)).join('')}</div>`;
 }
@@ -726,6 +727,7 @@ function svJr(){
  svq('.jr').innerHTML=a.length?`<p><b>Журнал: записей ${a.length}, в плюсе ${Math.round(a.filter(r=>r.pnl>0).length/a.length*100)}%, итого <span class="${sum<0?'neg':'pos'}">${sum.toFixed(2)}$</span></b></p>`+a.slice(0,20).map((r,i)=>`<p class="meta">${new Date(r.t).toLocaleDateString('ru-RU')} ${esc(r.n)}: ${r.a}% → ${r.b}%, ${r.pnl.toFixed(2)}$ <span role="button" onclick="svDel(${i})">✕ удалить</span></p>`).join(''):'';
 }
 function svDel(i){S.jr.splice(i,1);save();svJr()}
+svq('.go').onclick=mxOpen;
 svq('.k').oninput=svCalc;
 svq('.add').onclick=()=>{if(!SV.res)return;(S.jr??=[]).unshift({n:isMx()?FXP[SV.pair][0]:ch.c,t:Date.now(),...SV.res});save();svJr()};
 const svc=svq('canvas');svc.onpointerdown=svc.onpointermove=e=>{const r=svc.getBoundingClientRect();SV.x=(e.clientX-r.left)/r.width*svc.clientWidth;svPaint()};
@@ -733,6 +735,41 @@ every(20000,async()=>{if((ch||tab==4)&&!hold&&!document.activeElement?.matches('
 let CAL;
 every(600000,async()=>{try{CAL=await j('https://biquote.io/api/calendar/upcoming?limit=10&importance=high&countries=US,EU,CN,RU')}catch(e){}});
 const calView=()=>Array.isArray(CAL)&&CAL.length?`<article class="card wide"><b>Экономический календарь: важное</b>${CAL.map(e=>`<p class="meta">${new Date(e.time).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} ${esc(e.currency||e.countryCode)}: ${esc(e.name)}${e.forecast!=null?', прогноз '+e.forecast:''}${e.previous!=null?', было '+e.previous:''}</p>`).join('')}</article>`:'';
+// демо-сделки МосБиржа против Форекс: свой баланс, маржа равна объёму обеих ног
+S.mx??=[];S.mh??=[];S.mb??=1e4;
+const mxLast=async q=>{const r=(await series(q,...MTF[0].slice(1))).at(-1);if(!r||Date.now()-r[0]>27e5)throw Error('Рынок закрыт: свежих цен нет');return r[1]};
+const mxNet=p=>p.v*(p.dir*(p.a-p.x)-p.f+p.d*(Date.now()-p.opened)/864e5)/100;
+let mxBusy;
+async function mxOpen(){
+ const q=FXP[SV.pair],avg=SV.avg,v=val('v'),tp=val('b'),f=val('f'),d=val('d');
+ if(mxBusy)return;
+ if(SV.data.length<2)return say(SV.err||'Данные ещё загружаются');
+ if(S.mx.some(p=>p.q[0]==q[0]))return say('По этой связке уже есть сделка');
+ if(!(v>0)||S.mb<2*v)return say('Не хватает демо-баланса');
+ mxBusy=true;
+ try{
+  const a=await mxLast(q),dir=a>=avg?1:-1,now=Date.now();
+  S.mb-=2*v;S.mx.push({id:S.id++,q,v,a,x:a,dir,f,d,tp:dir*(a-tp)>0?tp:null,opened:now,seen:now,pnl:-v*f/100});
+  save();say(q[0]+': сделка открыта');draw();
+ }catch(e){say(e.message)}finally{mxBusy=false}
+}
+function mxEnd(p,why){
+ const i=S.mx.indexOf(p);if(i<0)return;
+ p.pnl=mxNet(p);S.mx.splice(i,1);S.mb+=2*p.v+p.pnl;S.mh=[...S.mh,{...p,why,closed:Date.now()}].slice(-100);
+ save();news.push(`${p.q[0]}: ${why}, ${p.pnl.toFixed(2)}$`);draw();
+}
+async function mxClose(id){
+ const p=S.mx.find(v=>v.id==id);if(!p)return;
+ try{p.x=await mxLast(p.q);mxEnd(p,'вручную')}
+ catch(e){if(Date.now()-p.seen>5*864e5)mxEnd(p,'по последней цене');else say(e.message)}
+}
+every(60000,async()=>{for(const p of[...S.mx])try{
+ p.x=await mxLast(p.q);p.seen=Date.now();p.pnl=mxNet(p);
+ if(p.tp!=null&&p.dir*(p.x-p.tp)<=0)mxEnd(p,'тейк');else save();
+}catch(e){}});
+const mxCard=p=>`<article class="card"><header><h2>${esc(p.q[0])}</h2><span class="tag ${p.why?'':'run'}">${p.why?'Закрыта':'Открыта'}</span></header><p class="meta">Шорт ${p.dir>0?'МосБиржа':'Форекс'}, лонг ${p.dir>0?'Форекс':'МосБиржа'}, по ${p.v}$ на ногу</p><p class="meta">Спред: вход ${p.a.toFixed(3)}%, ${p.why?'выход':'сейчас'} ${p.x.toFixed(3)}%${!p.why&&p.tp!=null?', тейк '+p.tp+'%':''}</p><p>Прибыль ${usd(p.pnl)}</p><p class="ago">${p.why?esc(p.why)+', ':''}${ago(p.closed||p.opened)}</p>${p.why?'':`<div class="btns"><button onclick="mxClose(${+p.id})">Закрыть сделку</button></div>`}</article>`;
+const mxList=done=>(done?S.mh.slice(-20).reverse():S.mx).map(mxCard).join('');
+const mxBox=()=>`<article class="card wide"><b>Демо-сделки МосБиржа и Форекс</b><p class="meta">Свободно ${S.mb.toFixed(0)}$. МосБиржа с задержкой 15 минут.</p></article>`+mxList(false);
 let view,since;const old={};
 const flash=()=>document.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k,t=e.textContent,w=old[k];old[k]=t;if(w!=null&&w!=t)e.classList.add(parseFloat(t)>parseFloat(w)?'up':'dn')});
 function draw(){
@@ -740,7 +777,7 @@ function draw(){
  keepPos();const prev=scr;scr=ch?'chart':tab==1?'d'+ +done:'t'+tab;
  const now=[tab,ch&&key(ch),ch&&mode,ch&&!!EX[key(ch)],done,S.kind,S.spx].join();if(now!=view){view=now;since=Date.now()}
  $('list').className=(Date.now()-since<900&&!POS[scr]?.y?'in ':'')+(ch?'two':'grid');
- $('top').innerHTML=`<div onclick="ch=null;tab=5;draw()" style="cursor:pointer"><small>Свободно на демо, v${VER}. <u>Балансы бирж</u></small><b data-k="bal">${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small><span data-k="pnl">${usd(S.open.reduce((a,p)=>a+p.pnl,0))}</span></div>`;
+ $('top').innerHTML=`<div onclick="ch=null;tab=5;draw()" style="cursor:pointer"><small>Свободно на демо, v${VER}. <u>Балансы бирж</u></small><b data-k="bal">${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small><span data-k="pnl">${usd([...S.open,...S.mx].reduce((a,p)=>a+p.pnl,0))}</span></div>`;
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t==tab?'on':'');
  $('list').innerHTML=ch?chartView():[()=>kindBar()+bar()+tipView()+scanView(),deals,botView,alertView,moexView,balView][tab]();
  if(ch){$('pc').replaceWith(PC.el);showPick();pcUI();paint()}
