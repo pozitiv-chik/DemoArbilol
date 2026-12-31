@@ -38,12 +38,13 @@ button{transition:transform .1s}button:active{transform:scale(.94)}
 @media(min-width:700px){main,#top{max-width:1200px;margin:auto}#list.grid,#list.two{display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}#list.two{grid-template-columns:3fr 2fr}#list>*{margin:0;min-width:0}#list>:not(.card),#list>.wide{grid-column:1/-1}nav{justify-content:center}nav button{flex:0 0 150px}}
 @media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:16px}
 .lq{margin:8px 0;padding:10px;background:var(--bg);border-radius:8px}.lq p{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px}.lq p b{font-size:22px}.lq u{display:block;height:6px;border-radius:3px;background:var(--line);margin-bottom:6px}.lq i{display:block;height:6px;border-radius:3px;background:currentColor}.warn{color:#ffb84d}canvas{display:block;width:100%;height:340px;user-select:none;-webkit-user-select:none}
+.k{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0;font-size:12px}.k input{width:100%}
 </style>
 <header id="top"></header>
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Фандинг</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='30.2';
+const VER='31.0';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -348,7 +349,7 @@ async function loadHist(p){
  const miss=r.map((v,i)=>v.status=='rejected'&&N[i%2?p.s:p.l]+(i<2?' фандинг':' цены')+' ('+v.reason.message+')').filter(Boolean);
  EX[key(p)]={day,basis,legs,miss,at:t};
 }
-function chartOf(c,l,s){ch={c,l,s};PC.leg=0;PC.off=0;PC.cross=null;pcLoad();pick=null;delete draft.day;delete draft.basis;track();draw();loadHist(ch).then(draw).catch(e=>say(e.message));ratios(N.map((_,x)=>({c,l:x,s:x}))).then(draw);scrollTo(0,0)}
+function chartOf(c,l,s){ch={c,l,s};PC.leg=0;PC.off=0;PC.cross=null;pcLoad();SV.mode='';pick=null;delete draft.day;delete draft.basis;track();draw();loadHist(ch).then(draw).catch(e=>say(e.message));ratios(N.map((_,x)=>({c,l:x,s:x}))).then(draw);scrollTo(0,0)}
 // график: пальцем выбирается уровень уведомления
 const MODES={day:'Доход',basis:'Разница цен',legs:'Фандинг бирж'};
 let mode='day',pick=null,drag=false,sc={},fresh=0;
@@ -383,7 +384,7 @@ function delA(id){S.al=S.al.filter(a=>a.id!=id);save();draw()}
 const alertRow=(k,title)=>`<small>${title}</small><div class="btns">${input(k,'%')}<button onclick="addA('${k}',true)">🔔 Выше</button><button class="ghost" onclick="addA('${k}',false)">🔔 Ниже</button></div>`;
 function chartView(){
  const o=calc(ch.c,ch.l,ch.s),list=S.al.filter(a=>key(a)==key(ch)),miss=EX[key(ch)]?.miss||[];
- return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><div id="pc"></div><article class="card"><div class="seg">${Object.entries(MODES).map(([m,t])=>`<button class="${m==mode?'on':''}" onclick="mode='${m}';pick=null;draw()">${t}</button>`).join('')}</div>${plot()}<p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('day','Или введите доход числом, %')}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+allView()+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
+ return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><div id="pc"></div><div id="sv"></div><article class="card"><div class="seg">${Object.entries(MODES).map(([m,t])=>`<button class="${m==mode?'on':''}" onclick="mode='${m}';pick=null;draw()">${t}</button>`).join('')}</div>${plot()}<p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('day','Или введите доход числом, %')}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+allView()+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
 }
 const alertView=()=>`<article class="card"><div class="form"><label>Новая связка с фандингом от, % в сутки (0 = выкл)<input inputmode="decimal" value="${+S.nf}" onchange="S.nf=+this.value||0;save()"></label><label>Предупреждать, когда до ликвидации меньше, % цены (0 = выкл)<input inputmode="decimal" value="${+S.lq}" onchange="S.lq=+this.value||0;save()"></label></div></article>`+(S.al.map(a=>`<article class="card"><b>${esc(a.c)}: ${NAME[a.k]} ${a.up?'выше':'ниже'} ${+a.v}%</b><p class="meta">${N[a.l]} / ${N[a.s]}</p><div class="btns">${cb(a)}<button class="danger" onclick="delA(${+a.id})">Удалить</button></div></article>`).join('')||'<p class="empty">Нажмите «График» у связки, чтобы добавить уведомление по уровню.</p>');
 // перевес толпы: доля аккаунтов в лонге (публикуют не все биржи)
@@ -458,22 +459,26 @@ function allView(){
  return`<article class="card"><b>Фандинг за всё время: ${esc(c)}</b><div class="btns" style="flex-wrap:wrap">${N.slice(0,SP).map((n,i)=>M[i]?.get(c)?`<button class="${i==x?'':'ghost'}" onclick="showAll(${i})">${n}</button>`:'').join('')}</div>${body}</article>`;
 }
 // МосБиржа (вечные фьючерсы, задержка 15 мин) против Форекс
-const FXP=[['EUR/USD','EURRUBF','USDRUBF',1,'EUR/USD'],['USD/CNY','USDRUBF','CNYRUBF',1,'USD/CNH'],['XAU/USD','GLDRUBF','USDRUBF',31.1034768,'XAU/USD']],FXH={};
+const FXP=[['EUR/USD','EURRUBF','USDRUBF',1,'EURUSD'],['USD/CNY','USDRUBF','CNYRUBF',1,'USDCNH'],['XAU/USD','GLDRUBF','USDRUBF',31.1034768,'XAUUSD']],FXH={};
 let FXR,FXE;
 async function fx(){
+ const err=[];let Q;
  try{
-  const d=(await j('https://iss.moex.com/iss/engines/futures/markets/forts/securities.json?iss.meta=off&iss.only=marketdata&securities=USDRUBF,EURRUBF,CNYRUBF,GLDRUBF')).marketdata,
+  const d=(await j('https://iss.moex.com/iss/engines/futures/markets/forts/securities.json?iss.meta=off&iss.only=marketdata&securities=USDRUBF,EURRUBF,CNYRUBF,GLDRUBF')).marketdata;
   Q=idx(d.data.map(r=>Object.fromEntries(d.columns.map((c,i)=>[c,r[i]]))),'SECID');
-  FXR=(await Promise.all(FXP.map(async([n,a,b,k,s])=>{
-   const q=(await j('https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/'+s))[0].spreadProfilePrices[0],h=FXH[s]??=[],now=Date.now();
-   h.push([now,(q.bid+q.ask)/2]);while(h[0][0]<now-12e5)h.shift();
+ }catch(e){err.push('МосБиржа: '+e.message)}
+ if(Q)FXR=(await Promise.all(FXP.map(async([n,a,b,k,s])=>{
+  try{
+   const q=await j('https://biquote.io/api/'+s),h=FXH[s]??=[],now=Date.now();
+   h.push([now,q.mid]);while(h[0][0]<now-12e5)h.shift();
    const old=h.findLast(r=>r[0]<=now-9e5),f=(old||h.at(-1))[1],v=Q[a]?.LAST*k/Q[b]?.LAST;
    return{n,a,b,v,f,old,sa:Q[a]?.SWAPRATE,sb:Q[b]?.SWAPRATE};
-  }))).filter(o=>o.v>0&&isFinite(o.v));FXE='';
- }catch(e){FXE=e.message}
+  }catch(e){err.push('Форекс '+n+': '+e.message)}
+ }))).filter(o=>o&&o.v>0&&o.f>0&&isFinite(o.v));
+ FXE=err.join('; ');
 }
 every(15000,async()=>{await fx();if(tab==4&&!ch&&!hold)draw()});
-const moexView=()=>'<p class="meta">Вечные фьючерсы МосБиржи против Форекс. Бесплатные данные МосБиржи задержаны на 15 минут.</p>'+(FXE?`<p class="meta">Нет свежих данных: ${esc(FXE)}</p>`:'')+(FXR?FXR.map(o=>{const up=o.v>o.f;return`<article class="card"><b>${o.n}: разница ${pc(o.v/o.f-1,3)}</b><p>МосБиржа ${pf(o.v)}, Форекс ${pf(o.f)}</p><p class="meta">${up?'На МосБирже дороже: шорт':'На МосБирже дешевле: лонг'} ${o.a}, ${up?'лонг':'шорт'} ${o.b}, на Форекс ${up?'купить':'продать'} ${o.n}.<br>Фандинг (SwapRate), ₽: ${o.a} ${o.sa??'нет'}, ${o.b} ${o.sb??'нет'}<br>${o.old?'Форекс взят 15 минут назад, цены сопоставимы.':'Пока Форекс текущий, а МосБиржа отстаёт: подождите 15 минут.'}</p></article>`}).join(''):FXE?'':'<p class="empty"><i class="spin"></i>Загружаю…</p>');
+const moexView=()=>'<div id="sv"></div><p class="meta">Вечные фьючерсы МосБиржи против Форекс. Бесплатные данные МосБиржи задержаны на 15 минут.</p>'+(FXE?`<p class="meta">Нет свежих данных: ${esc(FXE)}</p>`:'')+(FXR?FXR.map(o=>{const up=o.v>o.f;return`<article class="card"><b>${o.n}: разница ${pc(o.v/o.f-1,3)}</b><p>МосБиржа ${pf(o.v)}, Форекс ${pf(o.f)}</p><p class="meta">${up?'На МосБирже дороже: шорт':'На МосБирже дешевле: лонг'} ${o.a}, ${up?'лонг':'шорт'} ${o.b}, на Форекс ${up?'купить':'продать'} ${o.n}.<br>Фандинг (SwapRate), ₽: ${o.a} ${o.sa??'нет'}, ${o.b} ${o.sb??'нет'}<br>${o.old?'Форекс взят 15 минут назад, цены сопоставимы.':'Пока Форекс текущий, а МосБиржа отстаёт: подождите 15 минут.'}</p></article>`}).join(''):FXE?'':'<p class="empty"><i class="spin"></i>Загружаю…</p>')+calView();
 // демо-балансы бирж и переводы между ними
 const locked=i=>S.open.reduce((a,p)=>a+(acc(p.l)==i?+(p.ml??p.size):0)+(p.s==i?+(p.ms??p.size):0),0);
 const balView=()=>{
@@ -500,7 +505,7 @@ function nearest(){let m;for(const p of S.open)for(const r of risk(p))if(r.d!=nu
  return m?`<article class="card wide"><small>Ближе всего к ликвидации</small><p class="big">${esc(m.c)}, ${m.n.toLowerCase()} ${N[m.x]}: <b class="${m.k}">${m.d.toFixed(1)}%</b></p></article>`:''}
 // график цены: свечи и свои линии; точки хранятся как [время, цена]
 S.dr??={};
-const TF=[['5м',3e5],['15м',9e5],['1ч',H],['4ч',4*H],['1д',24*H]],IV=['5m','15m','1h','4h','1d'],IU=['5m','15m','1H','4H','1D'],IB=['5','15','60','240','D'];
+const TF=[['5м',3e5],['15м',9e5],['1ч',H],['4ч',4*H],['1д',24*H]],IV=['5m','15m','1h','4h','1d'],IU=['5m','15m','1H','4H','1Dutc'],IB=['5','15','60','240','D'];
 function candles(x,c,i){
  const y=x>4&&x<SP?E[x-5][2](c):c+SUF[x],w=TF[i][1],t=Date.now(),f=t-200*w,q='&limit=200&symbol='+y,a=f/1000|0,b=t/1000|0,res=d=>d.result.list,dat=d=>d.data;
  return[
@@ -518,7 +523,7 @@ function candles(x,c,i){
   ()=>j(SB+'klines?interval='+IV[i]+q),
   ()=>j(BY+'kline?category=spot&interval='+IB[i]+q).then(res),
   ()=>j(OK+'market/candles?bar='+IU[i]+'&limit=200&instId='+y).then(dat),
-  ()=>j(SBG+'candles?granularity='+['5min','15min','1h','4h','1day'][i]+q).then(dat),
+  ()=>j(SBG+'candles?granularity='+['5min','15min','1h','4h','1Dutc'][i]+q).then(dat),
   ()=>j(SGT+'candlesticks?interval='+IV[i]+'&limit=200&currency_pair='+y).then(d=>d.map(k=>[k[0],k[5],k[3],k[4],k[2]]))
  ][x]();
 }
@@ -627,6 +632,87 @@ function restorePos(prev){
 }
 let posT;addEventListener('scroll',()=>{clearTimeout(posT);posT=setTimeout(keepPos,150)},{passive:true});
 addEventListener('pagehide',keepPos);document.addEventListener('visibilitychange',keepPos);
+// спред: график с каналом (среднее 20 свечей ± 2σ), калькулятор, журнал; экономический календарь
+const MTF=[['10м',6e5,'5m',10,3],['1ч',H,'1h',60,10],['4ч',4*H,'4h',60,35],['1д',24*H,'1d',24,365]];
+const SV={el:document.createElement('article'),pair:0,tf:{m:1,c:2},data:[]};
+SV.el.className='card wide';
+SV.el.innerHTML='<div class="t"></div><p class="meta o"></p><canvas style="height:220px;touch-action:pan-y"></canvas><p><b>Калькулятор спреда</b></p><div class="k">'+[['v','Объём ноги, $'],['a','Вход, спред %'],['b','Выход, спред %'],['f','Комиссии всего, %'],['d','Фандинг/своп в день, % (+ вам)'],['n','Дней']].map(([k,t])=>`<label>${t}<input data-k="${k}" inputmode="${'abd'.includes(k)?'text':'decimal'}"></label>`).join('')+'</div><p class="r"></p><div class="g"></div><div class="seg"><button class="add">Записать в журнал</button></div><div class="jr"></div>';
+const svq=x=>SV.el.querySelector(x),val=k=>+svq(`[data-k=${k}]`).value||0,put=(k,v)=>svq(`[data-k=${k}]`).value=v,isMx=()=>tab==4&&!ch;
+const byKey=(a,w)=>new Map(a.map(([t,c])=>[Math.floor(t/w),c]));
+async function mxSeries(id,W,iv,days){
+ const from=new Date(Date.now()-days*864e5).toISOString().slice(0,10),d=(await j(`https://iss.moex.com/iss/engines/futures/markets/forts/securities/${id}/candles.json?iss.meta=off&interval=${iv}&from=${from}`)).candles,T=d.columns.indexOf('begin'),C=d.columns.indexOf('close');
+ return byKey(d.data.map(r=>[Date.parse(r[T].replace(' ','T')+(iv==24?'Z':'+03:00')),r[C]]),W);
+}
+const bqSeries=async(x,W,iv)=>byKey((await j(`https://biquote.io/api/${x}/ohlc?interval=${iv}&limit=1000`)).bars.map(b=>[Date.parse(b.openTime),b.close]).sort((p,q)=>p[0]-q[0]),W);
+async function svLoad(){
+ const m=isMx();if(!m&&!ch)return;
+ const i=SV.tf[m?'m':'c'],key=m?'m'+SV.pair+i:[ch.c,ch.l,ch.s,i].join();
+ if(SV.key!=key){SV.key=key;SV.data=[];SV.err='';SV.x=null;SV.fill=true;svq('.r').textContent='';svq('.g').innerHTML='';SV.res=null}
+ svUI();svPaint();svJr();
+ try{
+  let a;
+  if(m){
+   const[,A,B,k,fxs]=FXP[SV.pair],[,W,iv,mi,days]=MTF[i],[x,y,f]=await Promise.all([mxSeries(A,W,mi,days),mxSeries(B,W,mi,days),bqSeries(fxs,W,iv)]);
+   a=[...f].filter(([t])=>x.has(t)&&y.has(t)).map(([t,v])=>[t*W,(x.get(t)*k/y.get(t)/v-1)*100]);
+  }else{
+   const W=TF[i][1],[x,y]=await Promise.all([ch.l,ch.s].map(async e=>{let r=ohlc(await candles(e,ch.c,i));if(e==9&&i==3)r=join(r,4*H);return byKey(r.map(c=>[c[0],c[4]]),W)}));
+   a=[...y].filter(([t])=>x.has(t)).map(([t,v])=>[t*W,(v/x.get(t)-1)*100]);
+  }
+  if(SV.key!=key)return;
+  SV.data=a.sort((p,q)=>p[0]-q[0]);SV.err=a.length>1?'':'Нет общих свечей (рынок закрыт?)';
+ }catch(e){if(SV.key!=key)return;SV.err='Нет данных: '+e.message}
+ svPaint();
+ if(SV.data.length>1&&SV.fill){SV.fill=false;svFill()}
+}
+function svUI(){
+ const m=isMx(),b=(on,f,t)=>`<button class="${on?'on':''}" onclick="${f}">${t}</button>`;
+ svq('.t').innerHTML=`<b>Спред ${m?FXP[SV.pair][0]+': МосБиржа к Форексу':esc(ch.c)+': '+N[ch.s]+' к '+N[ch.l]}</b>`+(m?`<div class="seg">${FXP.map((p,i)=>b(i==SV.pair,`svSet('pair',${i})`,p[0])).join('')}</div>`:'')+`<div class="seg">${(m?MTF:TF).map(([t],i)=>b(i==SV.tf[m?'m':'c'],`svSet('tf',${i})`,t)).join('')}</div>`;
+}
+function svSet(k,v){if(k=='tf')SV.tf[isMx()?'m':'c']=v;else SV[k]=v;svLoad()}
+function svPaint(){
+ const c=svq('canvas'),W=c.clientWidth,T=220,R=devicePixelRatio||1,a=SV.data,info=svq('.o');
+ if(!W)return;
+ c.width=W*R;c.height=T*R;const g=c.getContext('2d');g.scale(R,R);g.font='11px Manrope,sans-serif';
+ if(a.length<2){info.textContent=SV.err||'Загружаю…';return}
+ const b=a.map((_,i)=>{const w=a.slice(Math.max(0,i-19),i+1).map(r=>r[1]),m=w.reduce((s,v)=>s+v,0)/w.length;return[m,Math.sqrt(w.reduce((s,v)=>s+(v-m)**2,0)/w.length)]});
+ const all=a.flatMap((r,i)=>[r[1],b[i][0]+2*b[i][1],b[i][0]-2*b[i][1]]),lo=Math.min(...all),hi=Math.max(...all),w=W-52,h=T-16,X=i=>i/(a.length-1)*w,Y=v=>(hi-v)/(hi-lo||1)*(h-10)+5;
+ const line=(f,col)=>{g.beginPath();g.strokeStyle=col;a.forEach((r,i)=>g[i?'lineTo':'moveTo'](X(i),Y(f(r,i))));g.stroke()};
+ line((r,i)=>b[i][0]+2*b[i][1],'#ff4d6a');line((r,i)=>b[i][0]-2*b[i][1],'#2ee59d');line((r,i)=>b[i][0],'#55555f');line(r=>r[1],'#f3f3f5');
+ g.fillStyle='#8f8f99';for(const v of[hi,(hi+lo)/2,lo])g.fillText(v.toFixed(3)+'%',w+3,Y(v)+4);
+ let i=a.length-1;
+ if(SV.x!=null){i=Math.max(0,Math.min(i,Math.round(SV.x/w*i)));g.strokeStyle='#8f8f99';g.beginPath();g.moveTo(X(i),0);g.lineTo(X(i),h);g.stroke()}
+ g.fillText(stamp(a[0][0]),0,T-3);g.textAlign='right';g.fillText(stamp(a.at(-1)[0]),w,T-3);
+ const[m,d]=b[i],v=a[i][1],z=d?(v-m)/d:0;SV.avg=b.at(-1)[0];
+ info.innerHTML=`${stamp(a[i][0])}: спред <b>${v.toFixed(3)}%</b>, среднее ${m.toFixed(3)}%, отклонение ${z.toFixed(1)}σ${Math.abs(z)>2?' <b class="warn">за каналом</b>':''}`;
+}
+function svFill(){
+ const a=SV.data.at(-1)[1];let f=.05,d=0;
+ if(!isMx()){f=2*(FEE[ch.l]+FEE[ch.s])*100;try{d=calc(ch.c,ch.l,ch.s).day*100*(a>=SV.avg?1:-1)}catch(e){}}
+ put('a',a.toFixed(3));put('b',SV.avg.toFixed(3));put('f',+f.toFixed(3));put('d',+(d||0).toFixed(3));
+ if(!val('v'))put('v',1000);if(!val('n'))put('n',1);
+ svCalc();
+}
+function svCalc(){
+ if(!isMx()&&!ch)return;
+ const v=val('v'),a=val('a'),b=val('b'),f=val('f'),d=val('d'),n=val('n'),dir=a>=(SV.avg||0)?1:-1,pnl=x=>v*(dir*(a-x)-f+d*n)/100,r=pnl(b);
+ const[sh,lg_]=isMx()?['МосБиржа','Форекс']:[N[ch.s],N[ch.l]];
+ SV.res={a,b,pnl:r};
+ svq('.r').innerHTML=`Шорт ${dir>0?sh:lg_}, лонг ${dir>0?lg_:sh}. Результат <b class="${r<0?'neg':'pos'}">${r.toFixed(2)}$</b>, безубыток при спреде выхода ${(a+dir*(d*n-f)).toFixed(3)}%`;
+ const sp=Math.abs(a-b)||.1,x0=Math.min(a,b)-sp,x1=Math.max(a,b)+sp,top=Math.max(Math.abs(pnl(x0)),Math.abs(pnl(x1)))||1,Y=p=>45-p/top*40;
+ svq('.g').innerHTML=`<svg viewBox="0 0 300 104" style="width:100%;height:auto"><line x1="0" y1="45" x2="300" y2="45" stroke="#55555f"/><line x1="0" y1="${Y(pnl(x0))}" x2="300" y2="${Y(pnl(x1))}" stroke="#a97bff" stroke-width="2"/><circle cx="${(b-x0)/(x1-x0)*300}" cy="${Y(r)}" r="4" fill="${r<0?'#ff4d6a':'#2ee59d'}"/><g fill="#8f8f99" font-size="9"><text x="0" y="101">выход ${x0.toFixed(2)}%</text><text x="300" y="101" text-anchor="end">${x1.toFixed(2)}%</text></g></svg>`;
+}
+function svJr(){
+ const a=S.jr??=[],sum=a.reduce((t,r)=>t+r.pnl,0);
+ svq('.jr').innerHTML=a.length?`<p><b>Журнал: записей ${a.length}, в плюсе ${Math.round(a.filter(r=>r.pnl>0).length/a.length*100)}%, итого <span class="${sum<0?'neg':'pos'}">${sum.toFixed(2)}$</span></b></p>`+a.slice(0,20).map((r,i)=>`<p class="meta">${new Date(r.t).toLocaleDateString('ru-RU')} ${esc(r.n)}: ${r.a}% → ${r.b}%, ${r.pnl.toFixed(2)}$ <span role="button" onclick="svDel(${i})">✕ удалить</span></p>`).join(''):'';
+}
+function svDel(i){S.jr.splice(i,1);save();svJr()}
+svq('.k').oninput=svCalc;
+svq('.add').onclick=()=>{if(!SV.res)return;(S.jr??=[]).unshift({n:isMx()?FXP[SV.pair][0]:ch.c,t:Date.now(),...SV.res});save();svJr()};
+const svc=svq('canvas');svc.onpointerdown=svc.onpointermove=e=>{const r=svc.getBoundingClientRect();SV.x=(e.clientX-r.left)/r.width*svc.clientWidth;svPaint()};
+every(20000,async()=>{if((ch||tab==4)&&!hold)await svLoad()});
+let CAL;
+every(600000,async()=>{try{CAL=await j('https://biquote.io/api/calendar/upcoming?limit=10&importance=high&countries=US,EU,CN,RU')}catch(e){}});
+const calView=()=>Array.isArray(CAL)&&CAL.length?`<article class="card wide"><b>Экономический календарь: важное</b>${CAL.map(e=>`<p class="meta">${new Date(e.time).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} ${esc(e.currency||e.countryCode)}: ${esc(e.name)}${e.forecast!=null?', прогноз '+e.forecast:''}${e.previous!=null?', было '+e.previous:''}</p>`).join('')}</article>`:'';
 let view,since;const old={};
 const flash=()=>document.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k,t=e.textContent,w=old[k];old[k]=t;if(w!=null&&w!=t)e.classList.add(parseFloat(t)>parseFloat(w)?'up':'dn')});
 function draw(){
@@ -638,6 +724,7 @@ function draw(){
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t==tab?'on':'');
  $('list').innerHTML=ch?chartView():[()=>kindBar()+bar()+tipView()+scanView(),deals,botView,alertView,moexView,balView][tab]();
  if(ch){$('pc').replaceWith(PC.el);showPick();pcUI();paint()}
+ const mode_=ch?'c':tab==4?'m':'';if(mode_){$('sv').replaceWith(SV.el);if(SV.mode!=mode_){SV.mode=mode_;svLoad()}else svPaint()}
  flash();
  restorePos(prev);
 }
