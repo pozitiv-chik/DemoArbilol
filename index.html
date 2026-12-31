@@ -45,7 +45,7 @@ button{transition:transform .1s}button:active{transform:scale(.94)}
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Спреды</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='40.1';
+const VER='40.2';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -546,15 +546,16 @@ function pcUI(){
 function pcSet(k,v){PC[k]=v;PC.sure=false;if(k=='tool'){PC.cross=null;pcUI();paint()}else pcLoad()}
 function pcUndo(){S.dr[ch.c]?.pop();save();paint()}
 function pcClear(){if(PC.sure){delete S.dr[ch.c];save()}PC.sure=!PC.sure;pcUI();paint()}
+const PCC={},SVC={};
 async function pcLoad(){
  if(!ch)return;
  const x=PC.leg?ch.s:ch.l,i=PC.tf,k=[ch.c,x,i].join();
- if(PC.key!=k){PC.key=k;PC.data=[];PC.err='';PC.off=0;PC.cross=null}
+ if(PC.key!=k){PC.key=k;PC.data=PCC[k]||[];PC.err='';PC.off=0;PC.cross=null}
  pcUI();paint();
- try{let a=ohlc(await candles(x,ch.c,i)).filter(r=>r[4]>0);if(x==9&&i==3)a=join(a,4*H);if(PC.key!=k)return;PC.data=a;PC.err=a.length?'':'Биржа не отдала свечи'}catch(e){if(PC.key!=k)return;PC.err='Нет цен: '+e.message}
+ try{let a=ohlc(await candles(x,ch.c,i)).filter(r=>r[4]>0);if(x==9&&i==3)a=join(a,4*H);if(PC.key!=k)return;PC.data=PCC[k]=a;PC.err=a.length?'':'Биржа не отдала свечи'}catch(e){if(PC.key!=k)return;PC.err='Нет цен: '+e.message}
  if(!drag)paint();
 }
-every(10000,async()=>{if(ch&&!drag&&!hold)await pcLoad()});
+every(2000,async()=>{if(ch&&!drag&&!hold)await pcLoad()});
 const stamp=t=>new Date(t).toLocaleString('ru-RU',PC.tf>3?{day:'2-digit',month:'2-digit'}:{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 function paint(){
  const W=cv.clientWidth,T=340,R=devicePixelRatio||1;
@@ -670,7 +671,9 @@ async function series([,A,B,k,s],W,iv,mi,days){
 async function svLoad(){
  const m=isMx();if(!m&&!ch)return;
  const i=SV.tf[m?'m':'c'],key=m?'m'+SV.pair+i:[ch.c,ch.l,ch.s,i].join();
- if(SV.key!=key){SV.key=key;SV.data=[];SV.err='';SV.x=null;SV.fill=true;put('a',0);put('b',0);svq('.side').value=0;svq('.r').textContent='';svq('.g').innerHTML='';SV.res=null;SV.obErr='';svq('.hx').innerHTML=''}
+ if(SV.key!=key){SV.key=key;SV.data=SVC[key]||[];SV.err='';SV.x=null;SV.fill=true;put('a',0);put('b',0);svq('.side').value=0;svq('.r').textContent='';svq('.g').innerHTML='';SV.res=null;SV.obErr='';svq('.hx').innerHTML=''}
+ const p=myp();
+ if(SV.fill&&p){put('a',((p.se/p.le-1)*100).toFixed(3));put('v',+p.size.toFixed(2))}
  svUI();svPaint();svJr();svCalc();
  try{
   let a;
@@ -681,7 +684,7 @@ async function svLoad(){
    a=[...y].filter(([t])=>x.has(t)).map(([t,v])=>[t*W,(v/x.get(t)-1)*100]);
   }
   if(SV.key!=key)return;
-  SV.data=a.sort((p,q)=>p[0]-q[0]);SV.err=a.length>1?'':'Нет общих свечей (рынок закрыт?)';
+  SV.data=SVC[key]=a.sort((p,q)=>p[0]-q[0]);SV.err=a.length>1?'':'Нет общих свечей (рынок закрыт?)';
  }catch(e){if(SV.key!=key)return;SV.err='Нет данных: '+e.message}
  svPaint();
  if(SV.data.length>1&&SV.fill){SV.fill=false;svFill()}
@@ -810,7 +813,8 @@ svq('.go').onclick=mxOpen;svq('.side').onchange=svCalc;
 svq('.k').oninput=svCalc;
 svq('.add').onclick=()=>{if(!SV.res)return;(S.jr??=[]).unshift({n:isMx()?FXP[SV.pair][0]:ch.c,t:Date.now(),...SV.res});save();svJr()};
 const svc=svq('canvas');svc.onpointerdown=svc.onpointermove=e=>{const r=svc.getBoundingClientRect();SV.x=(e.clientX-r.left)/r.width*svc.clientWidth;svPaint()};
-every(20000,async()=>{if((ch||tab==4)&&!hold&&!document.activeElement?.matches('#list select'))await svLoad()});
+every(2000,async()=>{if(ch&&!hold)await svLoad()});
+every(20000,async()=>{if(!ch&&tab==4&&!hold&&!document.activeElement?.matches('#list select'))await svLoad()});
 let CAL;
 every(600000,async()=>{try{CAL=await j('https://biquote.io/api/calendar/upcoming?limit=10&importance=high&countries=US,EU,CN,RU')}catch(e){}});
 const calView=()=>Array.isArray(CAL)&&CAL.length?`<article class="card wide"><b>Экономический календарь: важное</b>${CAL.map(e=>`<p class="meta">${new Date(e.time).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} ${esc(e.currency||e.countryCode)}: ${esc(e.name)}${e.forecast!=null?', прогноз '+e.forecast:''}${e.previous!=null?', было '+e.previous:''}</p>`).join('')}</article>`:'';
