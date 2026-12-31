@@ -45,7 +45,7 @@ button{transition:transform .1s}button:active{transform:scale(.94)}
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Спреды</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='39.0';
+const VER='40.0';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -248,7 +248,7 @@ async function manual(id){
  const p=S.open.find(v=>v.id==id);if(!p)return;
  try{const[a,b]=await exits(p);close(p,a,b,'вручную',Date.now());draw()}catch(e){say(e.message)}
 }
-function openAt(c,l,s){const o=calc(c,l,s);if(o?.day>0)open(o).catch(e=>say(e.message));else say('Ставки уже изменились')}
+function openAt(c,l,s){const o=calc(c,l,s);if(o)open(o).catch(e=>say(e.message));else say('Нет свежих цен по этой связке')}
 const rate=(r,i)=>`<small>${pc(r,4)} за ${i}ч</small>`,side=v=>rate(v.r,v.iv)+`<small>выплата через ${until(v.n)}</small>`;
 // карточки как в Arbitron
 const kf=v=>v>=1e6?(v/1e6).toFixed(2)+'M':v>=1e3?(v/1e3).toFixed(2)+'K':+v.toPrecision(3);
@@ -387,7 +387,7 @@ function delA(id){S.al=S.al.filter(a=>a.id!=id);save();draw()}
 const alertRow=(k,title)=>`<small>${title}</small><div class="btns">${input(k,'%')}<button onclick="addA('${k}',true)">🔔 Выше</button><button class="ghost" onclick="addA('${k}',false)">🔔 Ниже</button></div>`;
 function chartView(){
  const o=calc(ch.c,ch.l,ch.s),list=S.al.filter(a=>key(a)==key(ch)),miss=EX[key(ch)]?.miss||[];
- return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><div id="pc"></div><div id="sv"></div><article class="card"><div class="seg">${Object.entries(MODES).map(([m,t])=>`<button class="${m==mode?'on':''}" onclick="mode='${m}';pick=null;draw()">${t}</button>`).join('')}</div>${plot()}<p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+allView()+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
+ return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><div class="btns">${S.open.some(p=>p.c==ch.c)?'<button class="ghost" onclick="ch=null;tab=1;draw()">Сделка открыта: смотреть</button>':`<button onclick="openAt('${ch.c}',${ch.l},${ch.s})">Открыть демо-сделку: ${S.ai.size}$ на ногу, x${Math.min(20,Math.max(1,S.ai.lev))}</button>`}</div><div id="pc"></div><div id="sv"></div><article class="card"><b>Уведомление о разнице цен</b><p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+allView()+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
 }
 const alertView=()=>`<article class="card"><div class="form"><label>Новая связка со спредом после комиссий от, % (0 = выкл)<input inputmode="decimal" value="${+S.nf}" onchange="S.nf=+this.value||0;save()"></label><label>Предупреждать, когда до ликвидации меньше, % цены (0 = выкл)<input inputmode="decimal" value="${+S.lq}" onchange="S.lq=+this.value||0;save()"></label></div></article>`+(S.al.map(a=>`<article class="card"><b>${esc(a.c)}: ${NAME[a.k]} ${a.up?'выше':'ниже'} ${+a.v}%</b><p class="meta">${N[a.l]} / ${N[a.s]}</p><div class="btns">${cb(a)}<button class="danger" onclick="delA(${+a.id})">Удалить</button></div></article>`).join('')||'<p class="empty">Нажмите «График» у связки, чтобы добавить уведомление по уровню.</p>');
 // перевес толпы: доля аккаунтов в лонге (публикуют не все биржи)
@@ -738,6 +738,7 @@ function svPaint(){
  const band=k=>i=>i<19?null:b[i][0]+k*b[i][1];
  line(band(2),'#e0432c');line(band(-2),'#1fa36b');line(band(0),'#59636f',[2,3]);
  line(i=>a[i][1],'#e8ecef');line(i=>Z[i],'#e3a634');
+ const n=Z.findLastIndex(q=>q!=null);if(n>=0){g.fillStyle='#e3a634';g.beginPath();g.arc(X(n),Y(Z[n]),3,0,7);g.fill()}
  const tag=(v,text,bg,fg,dash)=>{seg(0,Y(v),w,Y(v),bg,dash);g.fillStyle=bg;g.fillRect(w+1,Y(v)-8,55,16);g.fillStyle=fg;g.fillText(text,w+4,Y(v)+4)};
  AL.forEach(v=>tag(v,'🔔 '+v.toFixed(2),'#12805a','#fff',[4,4]));EN.forEach(v=>tag(v,'вход '+v.toFixed(2),'#7f9cc0','#000',[2,3]));
  tag(L[1],L[1].toFixed(3),'#cfe8d4','#000');
