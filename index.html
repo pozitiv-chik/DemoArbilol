@@ -47,12 +47,13 @@ button{transition:transform .1s}button:active{transform:scale(.94)}
 body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(#0006,#0006),url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20800%201200%27%20preserveAspectRatio%3D%27xMidYMax%20slice%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27s%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%230a0f1f%27/%3E%3Cstop%20offset%3D%27.7%27%20stop-color%3D%27%231b2a4a%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23243759%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20fill%3D%27url%28%23s%29%27%20d%3D%27M0%200H800V1200H0z%27/%3E%3Cpath%20fill%3D%27%232c426b%27%20d%3D%27M0%20790L90%20690L150%20735L260%20570L350%20690L420%20640L540%20520L640%20660L710%20610L800%20700V1200H0z%27/%3E%3Cpath%20fill%3D%27%238fa6cc%27%20opacity%3D%27.45%27%20d%3D%27M260%20570L225%20618L250%20608L268%20632L285%20605L305%20628zM540%20520L505%20556L528%20550L545%20578L564%20553L582%20579z%27/%3E%3Cpath%20fill%3D%27%231d2d4d%27%20d%3D%27M0%20900L120%20780L210%20860L330%20730L450%20880L560%20790L670%20890L800%20760V1200H0z%27/%3E%3Cpath%20fill%3D%27%23111b31%27%20d%3D%27M0%201010L100%20940L220%201020L380%20890L500%201000L620%20930L800%201040V1200H0z%27/%3E%3C/svg%3E") center bottom/cover no-repeat}
 .card,details,.tiles div{background:#0d0f16d9}
 nav{background:#0d0f16f2}
+.go-info{margin-top:6px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:13px}
 </style>
 <header id="top"></header>
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Спреды</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='40.5';
+const VER='40.6';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -221,7 +222,7 @@ async function open(o,auto){
   S.bal[acc(l)]-=ml+size*FEE[l];S.bal[s]-=m+size*FEE[s];
   S.open.push({id:S.id++,c,l,s,size,ml,ms:m,qty,le,se,xl:le,xs:se,opened:Date.now(),pnl:0,fl:0,fs:0,got:0,lr:o.A.r,li:o.A.iv,lt:l>=SP?0:o.A.n,sr:o.B.r,si:o.B.iv,st:o.B.n,day:o.day,tp:o.norm??0});
   save();news.push(`${c}: открыта сделка, спред ${pc(o.basis,3)}`);
-  if(ch?.c==c&&SV.data.length>1)svFill();
+
  }finally{opening.delete(c)}
  draw();
 }
@@ -249,7 +250,7 @@ async function monitor(p){
    if(now-(p['w'+g]||0)>6e5){p['w'+g]=now;news.push(`⚠️ ${p.c}. ${p.warn}`);navigator.vibrate?.(300)}
   }
  }
- const why=a<=liqL(p)||b>=liqS(p)?'ликвидация':p.stop!=null&&(b/a-1)*100>=p.stop?'стоп по спреду':S.ai.sl>0&&p.pnl<=-p.size*S.ai.sl/100?'стоп':p.se/p.le-1>(p.tp??0)&&b/a-1<=(p.tp??0)?'спред вернулся к норме':now-p.opened>S.ai.hold*H?'лимит времени':'';
+ const why=a<=liqL(p)||b>=liqS(p)?'ликвидация':p.utp!=null&&(b/a-1)*100<=p.utp?'тейк-профит':p.stop!=null&&(b/a-1)*100>=p.stop?'стоп по спреду':S.ai.sl>0&&p.pnl<=-p.size*S.ai.sl/100?'стоп':p.utp==null&&p.se/p.le-1>(p.tp??0)&&b/a-1<=(p.tp??0)?'спред вернулся к норме':p.utp==null&&now-p.opened>S.ai.hold*H?'лимит времени':'';
  if(why)close(p,a,b,why,now);else save();
 }
 async function manual(id){
@@ -394,6 +395,24 @@ function addA(k,up){const v=num(k);if(!isFinite(v))return say('Введите у
 function delA(id){S.al=S.al.filter(a=>a.id!=id);save();draw()}
 const alertRow=(k,title)=>`<small>${title}</small><div class="btns">${input(k,'%')}<button onclick="addA('${k}',true)">🔔 Выше</button><button class="ghost" onclick="addA('${k}',false)">🔔 Ниже</button></div>`;
 let goOpen=false;
+const goP=()=>ch&&S.open.find(p=>p.c==ch.c);
+function goInfo(){
+ const p=goP();if(!p)return'';
+ const x=v=>v==null?'нет':v+'%';
+ return`<div class="go-info">Вход по спреду <b>${((p.se/p.le-1)*100).toFixed(3)}%</b>: лонг ${N[p.l]}, шорт ${N[p.s]}<br>Сейчас ${p.xl?((p.xs/p.xl-1)*100).toFixed(3)+'%':'нет данных'} · тейк ${x(p.utp)} · стоп ${x(p.stop)}</div>`;
+}
+function goExit(){
+ const p=goP();
+ return`<div class="go-set"><label>Тейк-профит, спред %<input class="gtp" inputmode="text" value="${p.utp??''}"></label><label>Стоп, спред % (не обязательно)<input class="gsl" inputmode="text" value="${p.stop??''}"></label><button onclick="goSave()">Сохранить</button></div>`;
+}
+function goSave(){
+ const p=goP();if(!p)return;
+ const num=c=>{const t=document.querySelector(c).value.trim().replace(',','.');return t?+t:null},tp=num('.gtp'),sl=num('.gsl'),now=(p.xs/p.xl-1)*100;
+ if(Number.isNaN(tp)||Number.isNaN(sl))return say('Введите спред числом');
+ if(tp!=null&&tp>=now)return say(`Тейк должен быть ниже текущего спреда ${now.toFixed(3)}%`);
+ if(sl!=null&&sl<=now)return say(`Стоп должен быть выше текущего спреда ${now.toFixed(3)}%`);
+ p.utp=tp;p.stop=sl;save();goOpen=false;document.activeElement.blur();say('Сохранено');draw();
+}
 function goSet(k,v){
  let x=+String(v).replace(',','.');
  if(!(x>0))return say('Введите число больше нуля');
@@ -404,7 +423,7 @@ function goSet(k,v){
 }
 function chartView(){
  const o=calc(ch.c,ch.l,ch.s),list=S.al.filter(a=>key(a)==key(ch)),miss=EX[key(ch)]?.miss||[];
- return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><div class="go-bar"><div class="btns">${S.open.some(p=>p.c==ch.c)?'<button class="ghost" onclick="ch=null;tab=1;draw()">Сделка открыта: смотреть</button>':`<button onclick="openAt('${ch.c}',${ch.l},${ch.s})">Открыть демо-сделку: ${S.ai.size}$ на ногу, x${Math.min(20,Math.max(1,S.ai.lev))}</button>`}<button class="ghost dots" aria-label="Сумма и плечо" onclick="goOpen=!goOpen;draw()">⋮</button></div>${goOpen?`<div class="go-set"><label>Сумма на ногу, $<input type="number" inputmode="decimal" min="1" value="${S.ai.size}" onchange="goSet('size',this.value)"></label><label>Плечо, 1–20<input type="number" inputmode="numeric" min="1" max="20" value="${Math.min(20,Math.max(1,S.ai.lev))}" onchange="goSet('lev',this.value)"></label><button onclick="goOpen=false;document.activeElement.blur();draw()">Готово</button></div>`:''}</div><div id="pc"></div><div id="sv"></div><article class="card"><b>Уведомление о разнице цен</b><p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+allView()+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
+ return`<div class="btns"><button class="ghost" onclick="ch=null;draw()">← Назад</button></div><p><b>${esc(ch.c)}</b>: лонг ${N[ch.l]}, шорт ${N[ch.s]}</p><div class="go-bar"><div class="btns">${S.open.some(p=>p.c==ch.c)?'<button class="ghost" onclick="ch=null;tab=1;draw()">Сделка открыта: смотреть</button>':`<button onclick="openAt('${ch.c}',${ch.l},${ch.s})">Открыть демо-сделку: ${S.ai.size}$ на ногу, x${Math.min(20,Math.max(1,S.ai.lev))}</button>`}<button class="ghost dots" aria-label="Настройки сделки" onclick="goOpen=!goOpen;draw()">⋮</button></div>${goInfo()}${goOpen?S.open.some(p=>p.c==ch.c)?goExit():`<div class="go-set"><label>Сумма на ногу, $<input type="number" inputmode="decimal" min="1" value="${S.ai.size}" onchange="goSet('size',this.value)"></label><label>Плечо, 1–20<input type="number" inputmode="numeric" min="1" max="20" value="${Math.min(20,Math.max(1,S.ai.lev))}" onchange="goSet('lev',this.value)"></label><button onclick="goOpen=false;document.activeElement.blur();draw()">Готово</button></div>`:''}</div><div id="pc"></div><div id="sv"></div><article class="card"><b>Уведомление о разнице цен</b><p class="meta">Разница цен сейчас: ${o?pc(o.basis,3):'нет данных'}</p>${list.length?`<small>Стоят уведомления (нажмите, чтобы удалить)</small><div class="btns" style="flex-wrap:wrap">${list.map(a=>`<button class="ghost" onclick="delA(${+a.id})">${NAME[a.k]} ${a.up?'↑':'↓'} ${+a.v}% ✕</button>`).join('')}</div>`:''}${alertRow('basis','Или введите разницу цен числом, %')}</article>`+allView()+across(ch.c)+(miss.length?`<p class="meta">Нет истории: ${esc(miss.join(', '))}</p>`:'');
 }
 const alertView=()=>`<article class="card"><div class="form"><label>Новая связка со спредом после комиссий от, % (0 = выкл)<input inputmode="decimal" value="${+S.nf}" onchange="S.nf=+this.value||0;save()"></label><label>Предупреждать, когда до ликвидации меньше, % цены (0 = выкл)<input inputmode="decimal" value="${+S.lq}" onchange="S.lq=+this.value||0;save()"></label></div></article>`+(S.al.map(a=>`<article class="card"><b>${esc(a.c)}: ${NAME[a.k]} ${a.up?'выше':'ниже'} ${+a.v}%</b><p class="meta">${N[a.l]} / ${N[a.s]}</p><div class="btns">${cb(a)}<button class="danger" onclick="delA(${+a.id})">Удалить</button></div></article>`).join('')||'<p class="empty">Нажмите «График» у связки, чтобы добавить уведомление по уровню.</p>');
 // перевес толпы: доля аккаунтов в лонге (публикуют не все биржи)
@@ -656,7 +675,7 @@ addEventListener('pagehide',keepPos);document.addEventListener('visibilitychange
 const MTF=[['10м',6e5,'5m',10,3],['1ч',H,'1h',60,10],['4ч',4*H,'4h',60,35],['1д',24*H,'1d',24,365]];
 const SV={el:document.createElement('article'),pair:0,tf:{m:1,c:2},data:[]};
 SV.el.className='card wide';
-SV.el.innerHTML='<div class="tk" style="white-space:nowrap;overflow-x:auto;font-size:12px"></div><div class="t"></div><p class="meta o"></p><canvas style="height:340px;touch-action:pan-y"></canvas><div class="btns al"><button onclick="alAdd()">🔔 Сигнал на «Выход, спред»</button><button onclick="alClr()">Убрать сигналы</button></div><div class="pn"></div><div class="btns hb"><button onclick="exHist()">История прошлых экспираций</button></div><div class="hx"></div><p><b>Калькулятор спреда</b></p><div class="k">'+[['v','Объём ноги, $'],['a','Вход, спред %'],['b','Выход, спред %'],['f','Комиссии всего, %'],['d','Фандинг/своп в день, % (+ вам)'],['n','Дней'],['s','Перекос ног, %'],['m','Движение цены, %']].map(([k,t])=>`<label>${t}<input data-k="${k}" inputmode="${'abdsm'.includes(k)?'text':'decimal'}"></label>`).join('')+'</div><div class="st"><label>Стоп: закрыть сделку, если спред станет не меньше, %<input class="sti" inputmode="text"></label><div class="btns"><button onclick="stSet()">Поставить стоп</button><button class="ghost" onclick="stDel()">Убрать стоп</button></div><p class="meta stm"></p></div><p class="r"></p><div class="g"></div><select class="side"><option value="0">Сторона сделки: по спреду</option><option value="1">Шорт МосБиржи, лонг Форекс</option><option value="-1">Лонг МосБиржи, шорт Форекс</option></select><div class="seg"><button class="go on">Открыть демо-сделку</button><button class="add">Записать в журнал</button></div><div class="jr"></div>';
+SV.el.innerHTML='<div class="tk" style="white-space:nowrap;overflow-x:auto;font-size:12px"></div><div class="t"></div><p class="meta o"></p><canvas style="height:340px;touch-action:pan-y"></canvas><div class="btns al"><button onclick="alAdd()">🔔 Сигнал на «Выход, спред»</button><button onclick="alClr()">Убрать сигналы</button></div><div class="pn"></div><div class="btns hb"><button onclick="exHist()">История прошлых экспираций</button></div><div class="hx"></div><p><b>Калькулятор спреда</b></p><div class="k">'+[['v','Объём ноги, $'],['a','Вход, спред %'],['b','Выход, спред %'],['f','Комиссии всего, %'],['d','Фандинг/своп в день, % (+ вам)'],['n','Дней'],['s','Перекос ног, %'],['m','Движение цены, %']].map(([k,t])=>`<label>${t}<input data-k="${k}" inputmode="${'abdsm'.includes(k)?'text':'decimal'}"></label>`).join('')+'</div><p class="r"></p><div class="g"></div><select class="side"><option value="0">Сторона сделки: по спреду</option><option value="1">Шорт МосБиржи, лонг Форекс</option><option value="-1">Лонг МосБиржи, шорт Форекс</option></select><div class="seg"><button class="go on">Открыть демо-сделку</button><button class="add">Записать в журнал</button></div><div class="jr"></div>';
 const svq=x=>SV.el.querySelector(x),val=k=>+svq(`[data-k=${k}]`).value||0,put=(k,v)=>svq(`[data-k=${k}]`).value=v,isMx=()=>tab==4&&!ch;
 for(const[k,v]of Object.entries({v:1000,a:0,b:0,f:.05,d:0,n:1,s:0,m:0}))put(k,v);
 const byKey=(a,w)=>new Map(a.map(([t,c])=>[Math.floor(t/w),c]));
@@ -687,9 +706,7 @@ async function series([,A,B,k,s],W,iv,mi,days){
 async function svLoad(){
  const m=isMx();if(!m&&!ch)return;
  const i=SV.tf[m?'m':'c'],key=m?'m'+SV.pair+i:[ch.c,ch.l,ch.s,i].join();
- if(SV.key!=key){SV.key=key;SV.data=SVC[key]||[];SV.mk=null;SV.err='';SV.x=null;SV.fill=true;put('a',0);put('b',0);svq('.side').value=0;svq('.r').textContent='';svq('.g').innerHTML='';SV.res=null;SV.obErr='';svq('.hx').innerHTML=''}
- const p=myp();
- if(SV.fill&&p){put('a',((p.se/p.le-1)*100).toFixed(3));put('v',+p.size.toFixed(2))}
+ if(SV.key!=key){SV.key=key;SV.data=SVC[key]||[];SV.mk=null;SV.err='';SV.x=null;SV.fill=true;if(isMx()){put('a',0);put('b',0)}else for(const[k,v]of Object.entries({v:1000,a:0,b:0,f:.2,d:0,n:1,s:0,m:0,...S.calc}))put(k,v);svq('.side').value=0;svq('.r').textContent='';svq('.g').innerHTML='';SV.res=null;SV.obErr='';svq('.hx').innerHTML=''}
  svUI();svPaint();svJr();svCalc();
  try{
   let a;
@@ -703,7 +720,7 @@ async function svLoad(){
   SV.data=SVC[key]=a.sort((p,q)=>p[0]-q[0]);SV.err=a.length>1?'':'Нет общих свечей (рынок закрыт?)';
  }catch(e){if(SV.key!=key)return;SV.err='Нет данных: '+e.message}
  svPaint();
- if(SV.data.length>1&&(SV.fill||!isMx())){SV.fill=false;svFill()}
+ if(isMx()&&SV.data.length>1&&SV.fill){SV.fill=false;svFill()}
 }
 function alAdd(){const k=FXP[SV.pair][0],v=val('b');(S.al??=[]).push({k,v});save();say(`Сигнал: ${k}, спред ${v}%`);svPaint()}
 function alClr(){S.al=(S.al||[]).filter(x=>x.k!=FXP[SV.pair][0]);save();svPaint()}
@@ -786,21 +803,6 @@ async function exHist(){
  if(FXP[SV.pair]==p)el.innerHTML='<p class="meta">Спред прошлых контрактов за столько же дней до экспирации:</p>'+rows.join('');
 }
 const myp=()=>!isMx()&&ch?S.open.find(p=>p.c==ch.c&&p.l==ch.l&&p.s==ch.s):null;
-function svStop(){
- const e=svq('.st'),p=myp(),i=svq('.sti'),id=p?String(p.id):'';
- e.style.display=isMx()?'none':'';
- if(i.dataset.id!==id){i.dataset.id=id;i.value=p?.stop??''}
- svq('.stm').textContent=!p?'Стоп ставится на открытую сделку по этой связке.':`Вход по спреду ${((p.se/p.le-1)*100).toFixed(3)}%. `+(p.stop==null?'Стоп не стоит.':`Стоп стоит на ${p.stop}%.`);
-}
-function stSet(){
- const p=myp(),t=svq('.sti').value.trim(),v=+t;
- if(!p)return say('Сначала откройте сделку по этой связке');
- if(!t||!isFinite(v))return say('Введите спред стопа числом');
- const now=(p.xs/p.xl-1)*100;
- if(v<=now)return say(`Стоп должен быть выше текущего спреда ${now.toFixed(3)}%`);
- p.stop=v;save();svStop();say(`Стоп ${p.c}: ${v}%`);
-}
-function stDel(){const p=myp();if(!p)return;delete p.stop;save();svq('.sti').value='';svStop()}
 function svFill(){
  const a=SV.data.at(-1)[1];let f=.05,d=0;
  if(!isMx()){f=2*(FEE[ch.l]+FEE[ch.s])*100;try{d=calc(ch.c,ch.l,ch.s).day*100*(a>=SV.avg?1:-1)}catch(e){}}
@@ -815,11 +817,11 @@ function svFill(){
 }
 function svCalc(){
  if(!isMx()&&!ch)return;
- svStop();svPanels();
- const v=val('v'),a=val('a'),b=val('b'),f=val('f'),d=val('d'),n=val('n'),dir=myp()?1:(isMx()&&+svq('.side').value)||(a>=(SV.avg||0)?1:-1),sm=val('s')*val('m')/100,pnl=x=>v*(dir*(a-x-sm)-f+d*n)/100,r=pnl(b);
+ svPanels();
+ const v=val('v'),a=val('a'),b=val('b'),f=val('f'),d=val('d'),n=val('n'),dir=!isMx()?1:(isMx()&&+svq('.side').value)||(a>=(SV.avg||0)?1:-1),sm=val('s')*val('m')/100,pnl=x=>v*(dir*(a-x-sm)-f+d*n)/100,r=pnl(b);
  const[sh,lg_]=isMx()?['МосБиржа','Форекс']:[N[ch.s],N[ch.l]];
  SV.res={a,b,pnl:r};
- svq('.r').innerHTML=`Шорт ${dir>0?sh:lg_}, лонг ${dir>0?lg_:sh}. Результат <b class="${r<0?'neg':'pos'}">${r.toFixed(2)}$</b>, безубыток при спреде выхода ${(a-sm+dir*(d*n-f)).toFixed(3)}%`;
+ svq('.r').innerHTML=`${isMx()?`Шорт ${dir>0?sh:lg_}, лонг ${dir>0?lg_:sh}. `:''}Результат <b class="${r<0?'neg':'pos'}">${r.toFixed(2)}$</b>, безубыток при спреде выхода ${(a-sm+dir*(d*n-f)).toFixed(3)}%`;
  const sp=Math.abs(a-b)||.1,x0=Math.min(a,b)-sp,x1=Math.max(a,b)+sp,top=Math.max(Math.abs(pnl(x0)),Math.abs(pnl(x1)))||1,Y=p=>45-p/top*40;
  svq('.g').innerHTML=`<svg viewBox="0 0 300 104" style="width:100%;height:auto"><line x1="0" y1="45" x2="300" y2="45" stroke="#55555f"/><line x1="0" y1="${Y(pnl(x0))}" x2="300" y2="${Y(pnl(x1))}" stroke="#a97bff" stroke-width="2"/><circle cx="${(b-x0)/(x1-x0)*300}" cy="${Y(r)}" r="4" fill="${r<0?'#ff4d6a':'#2ee59d'}"/><g fill="#8f8f99" font-size="9"><text x="0" y="101">выход ${x0.toFixed(2)}%</text><text x="300" y="101" text-anchor="end">${x1.toFixed(2)}%</text></g></svg>`;
 }
@@ -829,7 +831,7 @@ function svJr(){
 }
 function svDel(i){S.jr.splice(i,1);save();svJr()}
 svq('.go').onclick=mxOpen;svq('.side').onchange=svCalc;
-svq('.k').oninput=e=>{const k=e.target.dataset.k;(SV.man??=new Set)[e.target.value?'add':'delete'](k);svCalc()};
+svq('.k').oninput=e=>{if(!isMx()){(S.calc??={})[e.target.dataset.k]=e.target.value;save()}svCalc()};
 svq('.add').onclick=()=>{if(!SV.res)return;(S.jr??=[]).unshift({n:isMx()?FXP[SV.pair][0]:ch.c,t:Date.now(),...SV.res});save();svJr()};
 const svc=svq('canvas');svc.onpointerdown=svc.onpointermove=e=>{const r=svc.getBoundingClientRect();SV.x=(e.clientX-r.left)/r.width*svc.clientWidth;svPaint()};
 every(2000,async()=>{if(ch&&!hold)await svLoad()});
