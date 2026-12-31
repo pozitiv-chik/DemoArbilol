@@ -264,7 +264,17 @@ const kf=v=>v>=1e6?(v/1e6).toFixed(2)+'M':v>=1e3?(v/1e3).toFixed(2)+'K':+v.toPre
 const pf=v=>{const z=-Math.floor(Math.log10(v))-1;return z>2?'0.0{'+z+'}'+Math.round(v*10**(z+3)):+v.toPrecision(5)};
 const ago=t=>{const m=(Date.now()-(t||Date.now()))/6e4|0;return m<1?'только что':m<60?m+' мин назад':m<1440?(m/60|0)+' ч назад':(m/1440|0)+' дн назад'};
 const EYE='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M4 4l16 16"/></svg>';
-const block=(buy,x,c,amt,qty,price,fund,fee)=>`<div class="side ${buy?'buy':'sell'}">${[[buy?'BUY:':'SELL:',`[${kf(amt)} USDT] <small>${kf(qty)} ${esc(c)}</small>`],[buy?'ASK:':'BID:',price],...(fund?[['Фандинг:',fund]]:[]),['Комиссия:',fee.toFixed(4)+'$'],[buy?'Покупка:':'Продажа:',`<u>${N[x]}</u>`]].map(([a,b])=>`<span>${a}</span><div>${b}</div>`).join('')}</div>`;
+const exUrl=(x,c)=>{const sp=x>=SP,n=N[x].replace(' спот',''),C=encodeURIComponent(c),l=C.toLowerCase();return({
+Binance:sp?`https://demo.binance.com/en/trade/${C}_USDT`:`https://demo.binance.com/en/futures/${C}USDT`,
+Bybit:sp?`https://www.bybit.com/trade/spot/${C}/USDT`:`https://www.bybit.com/trade/usdt/${C}USDT`,
+OKX:sp?`https://www.okx.com/trade-spot/${l}-usdt`:`https://www.okx.com/trade-swap/${l}-usdt-swap`,
+Bitget:sp?`https://www.bitget.com/spot/${C}USDT`:`https://www.bitget.com/futures/usdt/${C}USDT`,
+Gate:sp?`https://www.gate.com/trade/${C}_USDT`:`https://www.gate.com/futures/USDT/${C}_USDT`,
+MEXC:`https://www.mexc.com/futures/${C}_USDT`,
+KuCoin:`https://www.kucoin.com/futures/trade/${c=='BTC'?'XBT':C}USDTM`,
+Hyperliquid:`https://app.hyperliquid.xyz/trade/${C}`})[n]};
+const exLink=(x,c)=>{const u=exUrl(x,c);return u?`<a href="${u}" target="_blank" rel="noopener" style="color:inherit;font-weight:800;text-decoration:underline;display:inline-block;padding:6px 0">${N[x]} ↗</a>`:`<u>${N[x]}</u>`};
+const block=(buy,x,c,amt,qty,price,fund,fee)=>`<div class="side ${buy?'buy':'sell'}">${[[buy?'BUY:':'SELL:',`[${kf(amt)} USDT] <small>${kf(qty)} ${esc(c)}</small>`],[buy?'ASK:':'BID:',price],...(fund?[['Фандинг:',fund]]:[]),['Комиссия:',fee.toFixed(4)+'$'],[buy?'Покупка:':'Продажа:',exLink(x,c)]].map(([a,b])=>`<span>${a}</span><div>${b}</div>`).join('')}</div>`;
 const total=(com,label,val,part,id)=>`<p class="sum">Комиссия всего: <b>${com.toFixed(4)}$</b><br>${label}: <b data-k="${id}">${val.toFixed(4)} $</b> <em class="${val<0?'neg':'pos'}">${val<0?'↘':'↗'} ${pc(part,3)}</em></p>`;
 const who=(r,buy)=>r?`<br><b class="${(r<0)==buy?'pos':'neg'}">Платят ${r>0?'лонги':'шорты'}, вы ${(r<0)==buy?'получаете':'платите'}</b>`:'';
 function opp(o,head='',note=''){
