@@ -53,7 +53,7 @@ nav{background:#0d0f16f2}
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Спреды</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='40.6';
+const VER='40.8';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -236,6 +236,7 @@ async function auto(){
 const exits=p=>Promise.all([fill(p.l,p.c,p.qty,false),fill(p.s,p.c,p.qty,true)]);
 async function monitor(p){
  const[a,b]=await exits(p),now=Date.now();
+ if(!S.open.includes(p))return;
  for(const[k,x,price,sign]of[['l',p.l,a,-1],['s',p.s,b,1]]){
   const v=M[x]?.get(p.c);
   while(p[k+'t']>0&&p[k+'i']>0&&now>=p[k+'t']){p['f'+k]+=sign*p.qty*price*p[k+'r'];p[k+'t']+=p[k+'i']*H;p.got++}
@@ -279,7 +280,7 @@ const total=(com,label,val,part,id)=>`<p class="sum">Комиссия всего
 const who=(r,buy)=>r?`<br><b class="${(r<0)==buy?'pos':'neg'}">Платят ${r>0?'лонги':'шорты'}, вы ${(r<0)==buy?'получаете':'платите'}</b>`:'';
 function opp(o,head='',note=''){
  const u=S.ai.size*Math.min(20,Math.max(1,S.ai.lev)),fa=u*FEE[o.l]*2,fb=u*FEE[o.s]*2,fund=(v,x,buy)=>x>=SP?'нет, это спот':`${pc(v.r,4)} за ${v.iv}ч, через ${until(v.n)}${who(v.r,buy)}${LSV[x+o.c]?.v>0?'<br>'+crowd(x,o.c,v.r):''}`;
- return`<article class="card deal"><header><h2>${head}${esc(o.c)}</h2><span class="ico"><button aria-label="Риски" onclick="say('${o.c}: расходы ${pc(o.cost)}. Разница цен ${pc(o.basis)}. Объёмы ${(o.A.v/1e6).toFixed(1)} / ${(o.B.v/1e6).toFixed(1)} млн $')">⚠︎</button><button aria-label="Скрыть" onclick="drop('hide','${o.c}')">${EYE}</button><button aria-label="В чёрный список" onclick="drop('black','${o.c}')">✕</button></span></header><p class="meta">Спред <b>${pc(o.basis,3)}</b>${o.norm!=null?`, норма ${pc(o.norm,3)}, отклонение <b class="${o.z>=2?'warn':''}">${o.z.toFixed(1)}σ</b>`:''}</p>${block(true,o.l,o.c,u,u/o.A.a,pf(o.A.a),'',fa)}${block(false,o.s,o.c,u,u/o.A.a,pf(o.B.b),'',fb)}${total(fa+fb,o.norm!=null?'Если спред вернётся к норме':'Если спред сойдётся в ноль',u*(o.basis-(o.norm||0)-o.cost),o.basis-(o.norm||0)-o.cost,'o'+o.c)}${note}<p class="ago">🕘 Найдено <b>${ago(S.first[key(o)])}</b></p><div class="btns"><button onclick="openAt('${o.c}',${o.l},${o.s})">Открыть демо</button>${cb(o)}</div></article>`;
+ return`<article class="card deal" data-k="${esc(key(o))}"><header><h2>${head}${esc(o.c)}</h2><span class="ico"><button aria-label="Риски" onclick="say('${o.c}: расходы ${pc(o.cost)}. Разница цен ${pc(o.basis)}. Объёмы ${(o.A.v/1e6).toFixed(1)} / ${(o.B.v/1e6).toFixed(1)} млн $')">⚠︎</button><button aria-label="Скрыть" onclick="drop('hide','${o.c}')">${EYE}</button><button aria-label="В чёрный список" onclick="drop('black','${o.c}')">✕</button></span></header><p class="meta">Спред <b>${pc(o.basis,3)}</b>${o.norm!=null?`, норма ${pc(o.norm,3)}, отклонение <b class="${o.z>=2?'warn':''}">${o.z.toFixed(1)}σ</b>`:''}</p>${block(true,o.l,o.c,u,u/o.A.a,pf(o.A.a),'',fa)}${block(false,o.s,o.c,u,u/o.A.a,pf(o.B.b),'',fb)}${total(fa+fb,o.norm!=null?'Если спред вернётся к норме':'Если спред сойдётся в ноль',u*(o.basis-(o.norm||0)-o.cost),o.basis-(o.norm||0)-o.cost,'o'+o.c)}${note}<p class="ago">🕘 Найдено <b>${ago(S.first[key(o)])}</b></p><div class="btns"><button onclick="openAt('${o.c}',${o.l},${o.s})">Открыть демо</button>${cb(o)}</div></article>`;
 }
 function dealCard(p){
  const fa=p.size*FEE[p.l]*2,fb=p.size*FEE[p.s]*2,at=(a,b)=>pf(a)+(b?' → '+pf(b):'');
@@ -924,5 +925,55 @@ every(30000,async()=>{await scan();if(!hold)draw();await advise();await auto();i
 every(5000,async()=>{for(const p of[...S.open])try{await monitor(p)}catch(e){say(p.c+': '+e.message)}if(seen&&!hold)draw()});
 every(300000,async()=>{const t=await(await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VER='([^']+)'/);if(m&&m[1]!=VER)location.reload()});
 draw();
+// живые цены по WebSocket: Binance, Bybit, OKX, Bitget, Gate; остальные опрашиваются
+const busy=new Set;let dirty=false,pend=false;
+function quick(k,f){if(busy.has(k))return;busy.add(k);let t=500;f().then(()=>dirty=true,()=>t=1e4).finally(()=>setTimeout(()=>busy.delete(k),t))}
+async function quote(o){const[a,b]=await Promise.all([fill(o.l,o.c,1e-9,true),fill(o.s,o.c,1e-9,false)]),A=o.A,B=o.B;A.b+=a-A.a;A.a=a;B.a+=b-B.b;B.b=b;Object.assign(o,calc(o.c,o.l,o.s))}
+const P={},WS=[],retry=[],top1=r=>r?.find(v=>+v[1])?.[0];
+const WSD=[
+['wss://fstream.binance.com/public/ws',a=>({method:'SUBSCRIBE',params:a.map(s=>s.toLowerCase()+'@bookTicker'),id:1}),d=>d.s&&[d.s,d.b,d.a]],
+['wss://stream.bybit.com/v5/public/linear',a=>({op:'subscribe',args:a.map(s=>'orderbook.1.'+s)}),d=>d.data&&[d.data.s,top1(d.data.b),top1(d.data.a)],'{"op":"ping"}'],
+['wss://ws.okx.com:8443/ws/v5/public',a=>({op:'subscribe',args:a.map(s=>({channel:'bbo-tbt',instId:s}))}),d=>d.data&&[d.arg.instId,top1(d.data[0].bids),top1(d.data[0].asks)],'ping'],
+['wss://ws.bitget.com/v2/ws/public',a=>({op:'subscribe',args:a.map(s=>({instType:'USDT-FUTURES',channel:'books1',instId:s}))}),d=>d.data&&[d.arg.instId,top1(d.data[0].bids),top1(d.data[0].asks)],'ping'],
+['wss://fx-ws.gateio.ws/v4/ws/usdt',a=>({time:Date.now()/1000|0,channel:'futures.book_ticker',event:'subscribe',payload:a}),d=>d.result&&[d.result.s,d.result.b,d.result.a]]];
+const isLive=(x,c)=>{const q=P[x+c];return x<5&&q?.b>0&&q.a>0&&Date.now()-q.t<5e3};
+function want(x,c){
+ let w=WS[x];const s=c+SUF[x];
+ if(w?.subs.size>40)w.close();
+ if(!w||w.readyState>1){
+  if(Date.now()<retry[x])return;
+  retry[x]=Date.now()+3e3;
+  w=WS[x]=new WebSocket(WSD[x][0]);w.subs=new Map;
+  w.onopen=()=>w.send(JSON.stringify(WSD[x][1]([...w.subs.keys()])));
+  w.onmessage=m=>{if(m.data[0]!='{')return;const r=WSD[x][2](JSON.parse(m.data)),k=r&&w.subs.get(r[0]);if(!k)return;const q=P[x+k]??={};if(r[1])q.b=+r[1];if(r[2])q.a=+r[2];q.t=Date.now();if(!pend){pend=true;requestAnimationFrame(liveDraw)}};
+ }
+ if(!w.subs.has(s)){w.subs.set(s,c);if(w.readyState==1)w.send(JSON.stringify(WSD[x][1]([s])))}
+}
+setInterval(()=>WS.forEach((w,x)=>w.readyState==1&&WSD[x][3]&&w.send(WSD[x][3])),2e4);
+const vis=()=>[...document.querySelectorAll('[data-k]')].filter(e=>{const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight});
+const opOf=e=>ops.find(o=>String(key(o))==e.dataset.k);
+function liveDraw(){
+ pend=false;if(hold||ch||!seen)return;
+ for(const e of vis()){
+  const o=opOf(e);if(!o)continue;
+  for(const x of[o.l,o.s])if(isLive(x,o.c)){const v=M[x]?.get(o.c),q=P[x+o.c];if(v){v.b=q.b;v.a=q.a}}
+  Object.assign(o,calc(o.c,o.l,o.s));
+  const sig=[o.A.a,o.A.b,o.B.a,o.B.b].join();if(e.dataset.sig==sig)continue;e.dataset.sig=sig;
+  const t=document.createElement('template');t.innerHTML=opp(o);
+  const n=t.content.firstElementChild,m=v=>v.querySelectorAll(':scope>p.meta');
+  if(m(e).length>m(n).length)n.querySelector('.ago').before([...m(e)].pop());
+  n.querySelector('header').replaceWith(e.querySelector('header'));e.replaceChildren(...n.childNodes);
+ }
+}
+setInterval(()=>{
+ if(!seen||document.hidden){WS.forEach(w=>w.close());return}
+ for(const p of S.open)quick('d'+p.id,()=>monitor(p));
+ let polled=0;
+ for(const e of vis()){const o=opOf(e);if(!o)continue;
+  for(const x of[o.l,o.s])if(x<5)want(x,o.c);
+  if(!(isLive(o.l,o.c)&&isLive(o.s,o.c))&&polled++<3)quick(e.dataset.k,()=>quote(o))}
+ liveDraw();
+ if(dirty&&!hold&&!ch){dirty=false;draw()}
+},100);
 pulse();if(!inApp)setInterval(()=>pulse().forEach(t=>{say(t);try{new Notification(t)}catch(e){}}),1000);
 </script></html>
