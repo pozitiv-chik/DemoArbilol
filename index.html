@@ -53,7 +53,7 @@ nav{background:#0d0f16f2}
 <main><div id="msg"></div><div id="list"></div></main>
 <nav><button data-t="0" onclick="ch=null;tab=0;draw()">Спреды</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
 <script>
-const VER='41.0';
+const VER='41.1';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -768,7 +768,13 @@ function svUI(){
  svq('.t').innerHTML=`<b>Спред ${m?FXP[SV.pair][0]+': МосБиржа к Форексу':esc(ch.c)+': '+N[ch.s]+' к '+N[ch.l]}</b>`+(m?`<select onchange="this.blur();svSet('pair',+this.value)">${FXP.map((p,i)=>`<option value="${i}" ${i==SV.pair?'selected':''}>${ROWS?.find(r=>r.i==i)?.ok?'🟢 ':''}${p[0]}</option>`).join('')}</select>`:'')+`<div class="seg">${(m?MTF:TF).map(([t],i)=>b(i==SV.tf[m?'m':'c'],`svSet('tf',${i})`,t)).join('')}</div>`;
 }
 function svSet(k,v){if(k=='tf')SV.tf[isMx()?'m':'c']=v;else SV[k]=v;svLoad()}
+function svApply(){ // правый конец графика идёт по живой цене
+ const q=SV.live,a=SV.data;if(!q||q.k!=SV.key||Date.now()-q.t>3e3||a.length<2)return;
+ const W=TF[SV.tf.c][1],t=Math.floor(q.t/W)*W,L=a[a.length-1];
+ if(t>L[0]){a.push([t,q.v]);a.shift()}else if(t==L[0])L[1]=q.v;
+}
 function svPaint(){
+ svApply();
  const c=svq('canvas'),a=SV.data,info=svq('.o'),T=340,R=devicePixelRatio||1,m=isMx();
  svPanels();
  c.style.display=a.length<2?'none':'block';
@@ -778,6 +784,7 @@ function svPaint(){
  const b=a.map((_,i)=>{const w=a.slice(Math.max(0,i-99),i+1).map(r=>r[1]),u=w.reduce((s,v)=>s+v,0)/w.length;return[u,Math.sqrt(w.reduce((s,v)=>s+(v-u)**2,0)/w.length)]});
  const K=m?FXP[SV.pair][0]:ch?key(ch):'',ob=S.ob?.[K]||[],Q=a.map((r,i)=>ob.findLast(o=>o[0]>=r[0]&&(i==a.length-1||o[0]<a[i+1][0]))?.[1]),book=Q.some(q=>q!=null);
  const day=t=>Math.floor((t+108e5)/864e5),L=a.at(-1),Z=book?Q:a.map(r=>day(r[0])==day(L[0])?r[1]:null);
+ if(SV.live&&SV.live.k==SV.key)Z[Z.length-1]=SV.live.v;
  const AL=(S.al||[]).filter(x=>x.k==K).map(x=>x.v),EN=m?S.mx.filter(p=>p.q[0]==K).map(p=>p.a):[];
  const all=[...a.map(r=>r[1]),...b.slice(19).flatMap(([u,d])=>[u+2*d,u-2*d]),...Z.filter(v=>v!=null),...AL,...EN],lo=Math.min(...all),hi=Math.max(...all),pad=(hi-lo||.01)*.08,w=W-56,h=T-18,X=i=>i/(a.length-1)*w,Y=v=>(hi+pad-v)/(hi-lo+2*pad||1)*h;
  g.fillStyle='#070b11';g.fillRect(0,0,W,T);
@@ -789,6 +796,7 @@ function svPaint(){
  line(band(2),'#e0432c');line(band(-2),'#1fa36b');line(band(0),'#59636f',[2,3]);
  line(i=>a[i][1],'#e8ecef');line(i=>Z[i],'#e3a634');
  const n=Z.findLastIndex(q=>q!=null);if(n>=0){g.fillStyle='#e3a634';g.beginPath();g.arc(X(n),Y(Z[n]),3,0,7);g.fill()}
+ if(SV.live&&SV.live.k==SV.key){const p=Date.now()%1e3/1e3,y=Y(L[1]);g.fillStyle=`rgba(255,255,255,${.5-p/2})`;g.beginPath();g.arc(w,y,3+8*p,0,7);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(w,y,2.5,0,7);g.fill()}
  const tag=(v,text,bg,fg,dash)=>{seg(0,Y(v),w,Y(v),bg,dash);g.fillStyle=bg;g.fillRect(w+1,Y(v)-8,55,16);g.fillStyle=fg;g.fillText(text,w+4,Y(v)+4)};
  AL.forEach(v=>tag(v,'🔔 '+v.toFixed(2),'#12805a','#fff',[4,4]));EN.forEach(v=>tag(v,'вход '+v.toFixed(2),'#7f9cc0','#000',[2,3]));
  tag(L[1],L[1].toFixed(3),'#cfe8d4','#000');
@@ -796,7 +804,7 @@ function svPaint(){
  if(SV.x!=null){i=Math.max(0,Math.min(i,Math.round(SV.x/w*i)));seg(X(i),0,X(i),h,'#8f8f99')}
  g.fillStyle='#8f8f99';g.fillText(stamp(a[0][0]),2,T-4);g.textAlign='right';g.fillText(stamp(L[0]),w,T-4);g.textAlign='left';
  const[u,d]=b[i],v=a[i][1],z=d?(v-u)/d:0;SV.avg=b.at(-1)[0];
- info.innerHTML=`${stamp(a[i][0])}: спред <b>${v.toFixed(3)}%</b>, норма ${u.toFixed(3)}%, отклонение ${z.toFixed(1)}σ${Math.abs(z)>2?' <b class="warn">за каналом</b>':''}`+(m?`<br>МосБиржа ${pf(a[i][2])}, Форекс ${pf(a[i][3])}<br>Белый: по сделкам. <b style="color:#e3a634">Жёлтый: ${book?'по стакану':'последняя сессия'}</b> ${book?'':SV.obErr||'(стакан пока не получен)'}`:`<br>Белый: по сделкам. Жёлтый: ${book?'по стакану':'последний день'}`);
+ info.innerHTML=`${SV.x==null&&SV.live&&SV.live.k==SV.key?'Сейчас':stamp(a[i][0])}: спред <b>${v.toFixed(3)}%</b>, норма ${u.toFixed(3)}%, отклонение ${z.toFixed(1)}σ${Math.abs(z)>2?' <b class="warn">за каналом</b>':''}`+(m?`<br>МосБиржа ${pf(a[i][2])}, Форекс ${pf(a[i][3])}<br>Белый: по сделкам. <b style="color:#e3a634">Жёлтый: ${book?'по стакану':'последняя сессия'}</b> ${book?'':SV.obErr||'(стакан пока не получен)'}`:`<br>Белый: по сделкам${SV.live&&SV.live.k==SV.key?', правый конец вживую по стакану':''}. Жёлтый: ${book?'по стакану':'последний день'}`);
 }
 function svPanels(){
  const m=isMx(),p=FXP[SV.pair],per=p[1].endsWith('F');
@@ -846,7 +854,8 @@ function svDel(i){S.jr.splice(i,1);save();svJr()}
 svq('.go').onclick=mxOpen;svq('.side').onchange=svCalc;
 svq('.k').oninput=e=>{if(!isMx()){(S.calc??={})[e.target.dataset.k]=e.target.value;save()}svCalc()};
 svq('.add').onclick=()=>{if(!SV.res)return;(S.jr??=[]).unshift({n:isMx()?FXP[SV.pair][0]:ch.c,t:Date.now(),...SV.res});save();svJr()};
-const svc=svq('canvas');svc.onpointerdown=svc.onpointermove=e=>{const r=svc.getBoundingClientRect();SV.x=(e.clientX-r.left)/r.width*svc.clientWidth;svPaint()};
+const svc=svq('canvas');svc.onpointerup=svc.onpointercancel=svc.onpointerleave=()=>{clearTimeout(SV.xt);SV.xt=setTimeout(()=>{SV.x=null;svPaint()},3e3)};
+svc.onpointerdown=svc.onpointermove=e=>{clearTimeout(SV.xt);const r=svc.getBoundingClientRect();SV.x=(e.clientX-r.left)/r.width*svc.clientWidth;svPaint()};
 every(2000,async()=>{if(ch&&!hold)await svLoad()});
 every(20000,async()=>{if(!ch&&tab==4&&!hold&&!document.activeElement?.matches('#list select'))await svLoad()});
 let CAL;
@@ -1002,7 +1011,7 @@ setInterval(()=>{
  const k=key(ch),last=LV.d[LV.d.length-1];
  if(LV.k!=k||last&&Date.now()-last[0]>1e4){LV.k=k;LV.d=[]}
  const a=lvMid(ch.l),b=lvMid(ch.s);
- if(a&&b){LV.d.push([Date.now(),a,b]);if(LV.d.length>720)LV.d.shift()}
+ if(a&&b){LV.d.push([Date.now(),a,b]);if(LV.d.length>720)LV.d.shift();SV.live={k:[ch.c,ch.l,ch.s,SV.tf.c].join(),v:(b/a-1)*100,t:Date.now()};if(!hold)svPaint()}
  lvPaint()
 },250);
 pulse();if(!inApp)setInterval(()=>pulse().forEach(t=>{say(t);try{new Notification(t)}catch(e){}}),1000);
