@@ -48,12 +48,13 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .card,details,.tiles div{background:#0d0f16d9}
 nav{background:#0d0f16f2}
 .go-info{margin-top:6px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:13px}
+@media(max-width:480px){nav button{font-size:12px;padding-inline:2px}}
 </style>
 <header id="top"></header>
 <main><div id="msg"></div><div id="list"></div></main>
-<nav><button data-t="0" onclick="ch=null;tab=0;draw()">Спреды</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button></nav>
+<nav><button data-t="0" onclick="ch=null;tab=0;draw()">Спреды</button><button data-t="1" onclick="ch=null;tab=1;draw()">Сделки</button><button data-t="2" onclick="ch=null;tab=2;draw()">Бот</button><button data-t="3" onclick="ch=null;tab=3;draw()">Сигналы</button><button data-t="4" onclick="ch=null;tab=4;draw()">МосБиржа</button><button data-t="6" onclick="ch=null;tab=6;draw()">Анлоки</button></nav>
 <script>
-const VER='41.1';
+const VER='42';
 const N=['Binance','Bybit','OKX','Bitget','Gate'],FEE=[.0005,.00055,.0005,.0006,.0005],SUF=['USDT','USDT','-USDT-SWAP','USDT','_USDT'];
 const BN='https://fapi.binance.com/fapi/v1/',BY='https://api.bybit.com/v5/market/',OK='https://www.okx.com/api/v5/',BG='https://api.bitget.com/api/v2/mix/market/',GT='https://api.gateio.ws/api/v4/futures/usdt/';
 let S={bal:[],open:[],hist:[],id:1,off:{}};
@@ -925,13 +926,103 @@ function draw(){
  keepPos();const prev=scr;scr=ch?'chart':tab==1?'d'+ +done:'t'+tab;
  const now=[tab,ch&&key(ch),ch&&mode,ch&&!!EX[key(ch)],done,S.kind,S.spx].join();if(now!=view){view=now;since=Date.now()}
  $('list').className=(Date.now()-since<900&&!POS[scr]?.y?'in ':'')+(ch?'two':'grid');
- $('top').innerHTML=`<div onclick="ch=null;tab=5;draw()" style="cursor:pointer"><small>Свободно на демо, v${VER}. <u>Балансы бирж</u></small><b data-k="bal">${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small><span data-k="pnl">${usd([...S.open,...S.mx].reduce((a,p)=>a+p.pnl,0))}</span></div>`;
+ $('top').innerHTML=`<div onclick="ch=null;tab=5;draw()" style="cursor:pointer"><small>Свободно на демо, v${VER}. <u>Балансы бирж</u></small><b data-k="bal">${S.bal.reduce((a,b)=>a+b,0).toFixed(0)}$</b></div><div><small>Открытые сделки</small><span data-k="pnl">${usd([...S.open,...S.mx,...S.ul].reduce((a,p)=>a+p.pnl,0))}</span></div>`;
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t==tab?'on':'');
- $('list').innerHTML=ch?chartView():[()=>kindBar()+bar()+tipView()+scanView(),deals,botView,alertView,moexView,balView][tab]();
+ $('list').innerHTML=ch?chartView():[()=>kindBar()+bar()+tipView()+scanView(),deals,botView,alertView,moexView,balView,ulView][tab]();
  if(ch){$('lv').replaceWith(LVel);$('pc').replaceWith(PC.el);showPick();pcUI();paint()}
  const mode_=ch?'c':tab==4?'m':'';if(mode_){$('sv').replaceWith(SV.el);if(SV.mode!=mode_){SV.mode=mode_;svLoad()}else svPaint()}
+ if(!ch&&tab==6&&UL.sel){$('ulc').replaceWith(UL.el);ulPaint()}
  flash();
  restorePos(prev);
+}
+// Анлоки токенов (демо)
+S.ul??=[];S.ulh??=[];S.ulMy??=[];
+// встроенный список: даты из открытых календарей на 01.01.2027 (не DropsTab), время 00:00 UTC
+const ULB=[['ENA',5],['STRK',15],['ARB',16],['ZK',17],['ONDO',18],['ZRO',20],['MON',24],['XPL',25]].map(([c,d])=>({c,t:Date.UTC(2027,0,d)}));
+const UL={el:document.createElement('article'),sel:null,tf:'1h',data:[],err:'',open:false,f:{side:-1,m:100,delay:0,when:'',c:'',ct:''}};
+UL.el.className='card wide';
+UL.el.innerHTML='<div class="seg"></div><canvas style="height:300px;touch-action:pan-y"></canvas>';
+const ulLocal=t=>new Date(t-new Date(t).getTimezoneOffset()*6e4).toISOString().slice(0,16),
+ulDate=t=>new Date(t).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),
+ulLeft=t=>{const m=(t-Date.now())/6e4|0;return m<=0?'уже прошёл':m>=1440?`через ${m/1440|0} дн ${m%1440/60|0} ч`:`через ${m/60|0} ч ${m%60} мин`},
+ulB=(on,fn,t)=>`<button class="${on?'on':''}" onclick="${fn}">${t}</button>`;
+async function ulK(c,iv,at){const y=c+'USDT';
+ try{return ohlc(await j(BN+`klines?symbol=${y}&interval=${iv}`+(at?`&startTime=${at}&limit=1`:'&limit=200')))}
+ catch(e){const b={'1m':1,'1h':60,'4h':240,'1d':'D'}[iv];return ohlc((await j(BY+`kline?category=linear&symbol=${y}&interval=${b}`+(at?`&start=${at}&end=${at+59999}`:'&limit=200'))).result.list)}}
+async function ulLoad(){const u=UL.sel,tf=UL.tf;if(!u)return;
+ try{const a=await ulK(u.c,tf);if(u!=UL.sel||tf!=UL.tf)return;UL.data=a;UL.err=a.length?'':`Нет фьючерса ${u.c}USDT на Binance и Bybit`}catch(e){UL.err='Нет цен: '+e.message}
+ ulPaint()}
+function ulSel(c,t){UL.sel={c,t};UL.data=[];UL.err='';UL.f.when=ulLocal(t);draw();ulLoad()}
+function ulTf(v){UL.tf=v;UL.data=[];ulPaint();ulLoad()}
+function ulF(k,v){UL.f[k]=v;document.activeElement?.blur();draw()}
+function ulPaint(){
+ const u=UL.sel;if(!u)return;
+ UL.el.firstChild.innerHTML=[['1h','1ч'],['4h','4ч'],['1d','1д']].map(([k,t])=>ulB(k==UL.tf,`ulTf('${k}')`,t)).join('');
+ const cv=UL.el.querySelector('canvas'),W=cv.clientWidth,T=300,R=devicePixelRatio||1;if(!W)return;
+ cv.width=W*R;cv.height=T*R;const g=cv.getContext('2d');g.scale(R,R);g.font='11px Manrope,sans-serif';
+ const text=(s,x,y,c)=>{g.fillStyle=c;g.fillText(s,x,y)},line=(x,y,x2,y2,c,d=[])=>{g.beginPath();g.setLineDash(d);g.strokeStyle=c;g.moveTo(x,y);g.lineTo(x2,y2);g.stroke()};
+ if(!UL.data.length)return text(UL.err||'Загружаю свечи…',8,20,'#8f8f99');
+ const a=UL.data.slice(-60),w=W-62,h=T-18,tf={'1h':H,'4h':4*H,'1d':24*H}[UL.tf],t0=a[0][0],end=a.at(-1)[0],
+  bw=w/(a.length+Math.min(30,Math.max(6,(u.t-end)/tf+3))),X=t=>((t-t0)/tf+.5)*bw,pos=S.ul.filter(p=>p.c==u.c),
+  all=a.flatMap(k=>[k[2],k[3]]).concat(pos.map(p=>p.e)),lo=Math.min(...all),hi=Math.max(...all),Y=v=>8+(hi-v)/(hi-lo||1)*(h-16);
+ for(let i=0;i<5;i++){const v=hi-(hi-lo)*i/4;line(0,Y(v),w,Y(v),'#1c1c21');text(fp(v),w+4,Y(v)+4,'#8f8f99')}
+ for(const[t,o,hh,l,c]of a){const x=X(t),col=c>=o?'#2ee59d':'#ff4d6a';line(x,Y(hh),x,Y(l),col);g.fillStyle=col;g.fillRect(x-bw*.35,Y(Math.max(o,c)),bw*.7,Math.max(1,Math.abs(Y(o)-Y(c))))}
+ for(const p of pos){line(0,Y(p.e),w,Y(p.e),'#f3f3f5',[2,3]);text('вход '+fp(p.e),4,Y(p.e)-4,'#f3f3f5')}
+ const x=X(u.t);
+ if(x<w){line(x,0,x,h,'#ffb84d',[6,4]);text('анлок',Math.max(2,Math.min(x+4,w-36)),12,'#ffb84d')}else text('анлок '+ulLeft(u.t)+' →',Math.max(2,w-150),12,'#ffb84d');
+ text(ulDate(t0),2,T-5,'#8f8f99');text(ulDate(end),Math.max(110,X(end)-80),T-5,'#8f8f99');
+}
+async function ulOpen(){
+ const u=UL.sel,f=UL.f,m=+f.m,when=Date.parse(f.when);
+ if(!(when>Date.now()))return say('Время анлока должно быть в будущем');
+ if(!(m>0)||S.bal[0]<m*(1+FEE[0]))return say('Не хватает демо-баланса Binance');
+ if(UL.busy)return;UL.busy=true;
+ try{const e=(await ulK(u.c,'1m')).at(-1)?.[4];if(!e)return say('Нет цены по '+u.c);
+  S.bal[0]-=m*(1+FEE[0]);
+  S.ul.push({id:S.id++,c:u.c,t:when,end:when+f.delay*H,side:f.side,m,e,px:e,pnl:-2*m*FEE[0]});save();say(u.c+': сделка открыта, ждём анлок');
+ }catch(e){say(e.message)}finally{UL.busy=false}
+ document.activeElement?.blur();draw()
+}
+function ulClose(p,px,why){if(!S.ul.includes(p))return;
+ const gross=p.m*p.side*(px/p.e-1);p.pnl=gross-2*p.m*FEE[0];S.bal[0]+=p.m+gross-p.m*FEE[0];
+ S.ul=S.ul.filter(x=>x!=p);S.ulh.unshift({...p,px,why});S.ulh.splice(30);save();say(`${p.c}: ${why}, итог ${p.pnl.toFixed(2)}$`)}
+function ulStop(id){const p=S.ul.find(p=>p.id==id);if(p){ulClose(p,p.px,'закрыто вручную');draw()}}
+async function ulTick(){
+ for(const p of[...S.ul])try{
+  // если приложение было закрыто, берём цену минуты, в которую надо было закрыть
+  const done=Date.now()>=p.end,px=done?(await ulK(p.c,'1m',p.end))[0]?.[1]:(await ulK(p.c,'1m')).at(-1)?.[4];
+  if(!px||!S.ul.includes(p))continue;
+  if(done){ulClose(p,px,'анлок прошёл');try{new Notification(`${p.c}: анлок прошёл, ${p.pnl.toFixed(2)}$`)}catch(e){}}
+  else{p.px=px;p.pnl=p.m*p.side*(px/p.e-1)-2*p.m*FEE[0]}
+ }catch(e){say(p.c+': '+e.message)}
+ if(tab==6&&!ch){ulLoad();if(!hold)draw()}
+}
+every(5000,ulTick);
+function ulAdd(){const f=UL.f,c=f.c.toUpperCase().replace(/[^A-Z0-9]/g,''),t=Date.parse(f.ct);
+ if(!c||!(t>Date.now()))return say('Нужны тикер и будущая дата');
+ S.ulMy.push({c,t});save();document.activeElement?.blur();ulSel(c,t)}
+// формат ответа DropsTab не проверен на живом ключе: берём тикер и ближайшую будущую дату каждой записи
+async function ulDT(){
+ if(!S.dtKey)return say('Вставьте API-ключ DropsTab');
+ try{const r=await fetch('https://public-api.dropstab.com/api/v1/tokenUnlocks?pageSize=100',{headers:{'x-dropstab-api-key':S.dtKey}});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const d=await r.json(),rows=[d,d.data,d.data?.content,d.content].find(Array.isArray)||[],now=Date.now(),
+  dig=(o,out)=>{for(const[k,v]of Object.entries(o||{})){if(v&&typeof v=='object')dig(v,out);else if(/symbol/i.test(k))out.c??=String(v).toUpperCase().replace(/[^A-Z0-9]/g,'');else if(/date|time/i.test(k)){const t=typeof v=='number'?ms(v):Date.parse(v);if(t>now&&t<now+3.2e10&&!(out.t<t))out.t=t}}return out},
+  l=rows.map(o=>dig(o,{})).filter(u=>u.c&&u.t);
+  if(!l.length)throw Error('в ответе не нашлось будущих анлоков');
+  S.ulDT=l;save();say('Из DropsTab загружено токенов: '+l.length)
+ }catch(e){say('DropsTab: '+e.message)}
+ document.activeElement?.blur();draw()
+}
+function ulView(){
+ const f=UL.f,u=UL.sel,
+ list=[...(S.ulDT||ULB),...S.ulMy].filter(x=>x.t>Date.now()).sort((a,b)=>a.t-b.t),
+ row=x=>`<button class="scr" onclick="ulSel('${x.c}',${x.t})"><b>${x.c}<small>${ulDate(x.t)}</small></b><span>${ulLeft(x.t)}</span><span>${u?.c==x.c?'✓':''}</span></button>`;
+ return `<article class="card"><header><h2>Подтверждённые анлоки</h2></header><p class="meta">${S.ulDT?'Список из DropsTab.':'Встроенный список из открытых календарей на 01.01.2027, не из DropsTab. Точный час уточните.'}</p>${list.map(row).join('')||'<p class="meta">Будущих анлоков в списке нет. Добавьте токен ниже.</p>'}</article>`
+ +(u?`<article id="ulc"></article><article class="card"><header><h2>Ждать анлок ${u.c}</h2></header><div class="seg">${ulB(f.side<0,"ulF('side',-1)",'Шорт (на падение)')}${ulB(f.side>0,"ulF('side',1)",'Лонг (на рост)')}</div><div class="k"><label>Сумма, $<input type="number" value="${esc(f.m)}" oninput="UL.f.m=this.value"></label><label>Время анлока<input type="datetime-local" value="${f.when}" onchange="UL.f.when=this.value;UL.sel.t=Date.parse(this.value)||UL.sel.t;ulPaint()"></label></div><p class="meta">Когда закрыть сделку</p><div class="seg">${[[0,'В анлок'],[1,'Через 1 ч'],[24,'Через 24 ч']].map(([v,t])=>ulB(f.delay==v,`ulF('delay',${v})`,t)).join('')}</div><div class="seg"><button onclick="ulOpen()">Открыть и ждать</button></div></article>`:'')
+ +S.ul.map(p=>`<article class="card"><header><h2>${p.c} ${p.side<0?'шорт':'лонг'}</h2>${usd(p.pnl)}</header><p class="meta">Вход ${fp(p.e)}, сейчас ${fp(p.px)}. Анлок ${ulLeft(p.t)}.</p><div class="seg">${ulB(0,`ulSel('${p.c}',${p.t})`,'График')}${ulB(0,`ulStop(${p.id})`,'Закрыть сейчас')}</div></article>`).join('')
+ +(S.ulh.length?`<article class="card"><header><h2>Итоги анлоков</h2></header>${S.ulh.map(p=>`<p class="sum">${p.c}, ${p.why}: ${usd(p.pnl)}</p>`).join('')}</article>`:'')
+ +`<details ${UL.open?'open':''} ontoggle="UL.open=this.open"><summary>Свой токен и DropsTab</summary><div class="k"><label>Тикер<input value="${esc(f.c)}" oninput="UL.f.c=this.value" placeholder="ENA"></label><label>Дата анлока<input type="datetime-local" value="${f.ct}" onchange="UL.f.ct=this.value"></label></div><div class="seg"><button onclick="ulAdd()">Добавить токен</button></div><div class="k"><label>API-ключ DropsTab<input type="password" value="${esc(S.dtKey||'')}" oninput="S.dtKey=this.value.trim();save()"></label></div><div class="seg"><button onclick="ulDT()">Загрузить из DropsTab</button></div></details>`
 }
 every(30000,async()=>{await scan();if(!hold)draw();await advise();await auto();if(!hold)draw()});
 every(5000,async()=>{for(const p of[...S.open])try{await monitor(p)}catch(e){say(p.c+': '+e.message)}if(seen&&!hold)draw()});
